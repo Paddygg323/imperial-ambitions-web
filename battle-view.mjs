@@ -2,7 +2,7 @@ import {battleVisualEvent,playBattleEffect,healthBand} from './battle-effects.mj
 import {militaryPortrait,battleFormation} from './military-art.mjs';
 import {battleTerrainArt,battleWallArt,battleFortConnections} from './battle-art.mjs';
 import {ARMY,NATIONS,nameOf} from './rules.mjs';
-import {battleCommand,openFieldPaths,canTargetRegiment,canBombardWall} from './battle.mjs';
+import {battleCommand,openFieldPaths,canTargetRegiment,canBombardWall,battleSideCanAct,regimentCanAct} from './battle.mjs';
 import {chooseBattleAction} from './battle-ai.mjs';
 import {deploymentTiles,tacticalStepCost} from './battlefield.mjs';
 import {wallSegment} from './fort.mjs';
@@ -22,7 +22,9 @@ export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},
  function dispatch(action,nation=player){
   if(disposed||playing)return;
   const previous=state;let visual=null;
-  try{state=battleCommand(state,nation,action);visual=battleVisualEvent(previous,state,action);error='';onChange(structuredClone(state));}
+  try{state=battleCommand(state,nation,action);visual=battleVisualEvent(previous,state,action);error='';onChange(structuredClone(state));
+   if(state.phase==='combat'&&state.activeSide===side&&!regimentCanAct(state,state.units.find(u=>u.id===selected)))selected=state.units.find(u=>u.side===side&&regimentCanAct(state,u))?.id??selected;
+  }
   catch(e){error=e.message;}
   if(visual?.length&&!document.hidden){
    playing=true;effects=new AbortController();render(previous);
@@ -38,6 +40,10 @@ export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},
  }
  function schedule(){
   clearTimeout(timer);if(disposed||playing||state.phase==='finished')return;
+  if(state.phase==='combat'&&!battleSideCanAct(state)){
+   const active=state.activeSide===0?state.attacker:state.defender;
+   timer=setTimeout(()=>dispatch({type:'endTurn'},active),80);return;
+  }
   if(!automated&&(state.phase==='deployment'&&!state.ready[side]||state.phase==='combat'&&state.activeSide===side&&!state.retreating?.[side]))return;
   const nation=automated?(state.phase==='deployment'?(state.ready[0]?state.defender:state.attacker):state.activeSide===0?state.attacker:state.defender):state.phase==='combat'&&state.activeSide===side?player:enemy;
   const action=chooseBattleAction(state,nation);if(action)timer=setTimeout(()=>dispatch(action,nation),80);
@@ -72,7 +78,7 @@ export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},
    <div class="battle-viewport" aria-label="Battlefield; drag to pan"><div class="battle-board ${size<48?'overview':'local'} ${terrainVisible?'show-terrain':''}" style="width:${(state.activeWidth+.5)*size}px;height:${state.height*size*.86+size}px">${battleFortConnections(state,size)}${tiles}</div></div>
    <div class="battle-command"><div class="battle-detail" aria-live="polite">${unit?`<strong>${escape(nameOf(unit.type))} · ${escape(nameOf(unit.owner))}</strong><div class="battle-condition"><span>Health <b>${unit.hp}</b><i class="battle-health ${healthBand(unit.hp)}" style="--health:${unit.hp}%"></i></span><span>Morale <b>${unit.effective}</b><i style="--value:${unit.effective}%"></i></span></div><p>${unit.state===1?'Broken':unit.escaped?'Escaped':unit.surrendered?'Surrendered':unit.state===3?'Destroyed':unit.tile===null?'Reserve':unit.done?'Done':`Move ${unit.moveLeft??ARMY[unit.type].move} · ${unit.fireReady?'Shot ready':'Fired'}`}</p><p>Ranged ${ARMY[unit.type].firepower} · Melee ${ARMY[unit.type].melee} · Range ${regimentRange(unit)}${unit.emplaced?' · Emplaced (immobile)':''}</p>`:'Select a regiment below, then tap a highlighted tile.'}</div>
    <div class="battle-roster" aria-label="Your regiments">${own.map(u=>`<button data-unit="${escape(u.id)}" aria-pressed="${u.id===selected}">${militaryPortrait(u.type)}${escape(nameOf(u.type))}<small>${u.surrendered?'Surrendered':u.escaped?'Escaped':u.state===3?'Lost':u.tile===null?'Reserve':u.state===1?'Broken':u.done?'Done':u.hp+' health'}</small></button>`).join('')}</div>
-   <div class="battle-actions">${state.phase==='deployment'?`<button data-do="undeploy" ${!editable()||!mine||unit?.emplaced||unit?.tile===null?'disabled':''}>Undeploy</button><button data-do="ready" ${!editable()||!own.some(u=>u.tile!==null)?'disabled':''}>Ready</button>`:state.phase==='combat'?`<button data-do="done" ${!canAct?'disabled':''}>Done</button><button data-do="rally" ${!canAct||unit.type!=='general'?'disabled':''}>Rally</button><button data-do="endTurn" ${!editable()?'disabled':''}>End turn</button><button data-do="retreat" ${!editable()?'disabled':''}>Retreat army</button>`:''}</div>
+   <div class="battle-actions">${state.phase==='deployment'?`<button data-do="undeploy" ${!editable()||!mine||unit?.emplaced||unit?.tile===null?'disabled':''}>Undeploy</button><button data-do="ready" ${!editable()||!own.some(u=>u.tile!==null)?'disabled':''}>Ready</button>`:state.phase==='combat'?`<button data-do="done" ${!canAct?'disabled':''}>End unit turn</button><button data-do="rally" ${!canAct||unit.type!=='general'?'disabled':''}>Rally</button><button data-do="endTurn" ${!editable()?'disabled':''}>End army turn</button><button data-do="retreat" ${!editable()?'disabled':''}>Retreat army</button>`:''}</div>
    <p class="battle-hint">${playing?'Playing battle action…':size<48?'Overview: tap a tile to zoom in.':editable()?'Drag to pan. Tap highlighted ground to move, outlined enemies to attack, or outlined walls to bombard. Terrain shows movement costs and cover.':state.retreating?.[side]?'Your army is retreating; troops must reach the exit.':'Opponent is taking its turn.'}</p><p class="battle-error" role="alert">${escape(error)}</p></div>`;
   if(scroll)Object.assign(root.querySelector('.battle-viewport'),{scrollLeft:scroll.left,scrollTop:scroll.top});
   if(!playing&&state.phase==='finished'&&!finished){finished=true;onFinish(structuredClone(state));}

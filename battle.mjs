@@ -166,6 +166,22 @@ export function openFieldPaths(b,id,{fleeing=false}={}){
  const u=b.units.find(u=>u.id===id);if(!u||u.emplaced||u.tile===null||u.state!==(fleeing?1:0)||u.done)return new Map();
  return tacticalMovementPaths(b,u).paths;
 }
+// Presentation may advance an exhausted side, but must retain every legal
+// choice: a shot without movement, cavalry's post-fire move, a wall target,
+// a useful rally or a retreat exit. No RNG or battle-state mutation here.
+export function regimentCanAct(b,u){
+ if(b.phase!=='combat'||!u||u.side!==b.activeSide||u.tile===null||u.state!==0||u.done)return false;
+ if(b.retreating?.[u.side]&&!u.emplaced&&u.tile%b.width===(u.side===0?0:b.activeWidth-1))return true;
+ if(openFieldPaths(b,u.id).size>1)return true;
+ if(canAttackThisTurn(u)&&b.units.some(target=>canTargetRegiment(b,u,target)))return true;
+ if(ARMY[u.type].category>=8&&b.cells.some((cell,tile)=>cell.fort&&canBombardWall(b,u,tile)))return true;
+ if(u.type==='general'){
+  const neighbours=tacticalNeighbours(u.tile,b.width,b.height);
+  if(b.units.some(target=>target.side===u.side&&target.tile!==null&&neighbours.includes(target.tile)&&(target.state===1||target.state===0&&target.effective<target.hp)))return true;
+ }
+ return false;
+}
+export function battleSideCanAct(b){return b.phase==='combat'&&b.units.some(u=>regimentCanAct(b,u));}
 function reservedFire(b,moverId,lastChance=false){
  // Manual p.61: unused shots can fire during the opponent's movement;
  // otherwise remaining shots are offered at the end of that opponent's turn.

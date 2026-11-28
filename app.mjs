@@ -1,4 +1,5 @@
 import {nationEmblem} from './heraldry.mjs';
+import {endTurnWarnings} from './end-turn-warning.mjs';
 import {researchScreen} from './research-screen.mjs';
 import {diplomacyScreen,diplomaticChoice} from './diplomacy-screen.mjs';
 import {powerRankings} from './power-rankings.mjs';
@@ -231,6 +232,24 @@ function foreignKnowledge(tech){const sources=technologySources(state,nation(),t
 
 function openPanel(name){if(name==='diplomacy'&&currentPanel!=='diplomacy'){diplomacyUI.action=null;diplomacyUI.mode='treaties';diplomacyUI.receipt=null;}fleetPlanning=false;if(name==='army'||name==='navy')civilian=null;currentPanel=name;renderPanel();if(!$('panel').open)$('panel').showModal();}
 function closePanel(){if(state.market){openPanel('trade');return;}currentPanel=null;$('panel').close();}
+function advanceCampaignTurn(){
+ try{
+  if(state.turnPhase||state.outcome)return;
+  if(state.market){openPanel('trade');return;}
+  if(!state.pendingDiplomacy)storage.setItem(SAVE+'-previous',saveGame(state));
+  state=beginTurn(state);
+  if(state.outcome)currentPanel='reports';
+  else if(state.pendingDiplomacy)currentPanel='diplomacy';
+  else if(state.market.complete){state=resolveTurn(state);currentPanel='reports';}
+  else currentPanel='trade';
+  persist();render();
+  if(currentPanel&&!state.turnPhase&&!$('panel').open)$('panel').showModal();
+ }catch(error){toast('The turn could not advance: '+error.message);}
+}
+function requestCampaignTurn(){
+ try{if(state.pendingDiplomacy)openPanel('diplomacy');else if(endTurnWarnings(state).length)openPanel('review');else advanceCampaignTurn();}
+ catch(error){toast(error.message);}
+}
 function researchWarning(){
  if(state.outcome)return '';
  const n=nation(),a=researchAttention(n),planned=n.projects.reduce((sum,p)=>sum+p.funding,0),short=Math.max(0,planned-spendableCash(n));if(!a.idle&&!a.unfunded&&!short)return '';
@@ -368,8 +387,8 @@ function renderPanel(){
   html='<p>Your resource tiles. Select one to centre the local map.</p>';
   for(const t of state.tiles.filter(t=>t.owner===state.player))html+=`<div class="row"><div>${esc(TERRAIN[t.terrain])}<br><small>${prospected(state,state.player,t)?(t.resource?nameOf(t.resource):'No resource'):'Needs explorer'} · level ${t.level}</small></div>${button(tileLabel(state,t.id),'focusTile',{id:t.id})}</div>`;
  }else if(currentPanel==='review'){
-  const net=transport(state,state.player),food=net.incoming.grain+net.incoming.meat+net.incoming.fish;
-  html=researchWarning()+`<h3>Before ending ${state.year}</h3><p>Treasury $${n.cash.toLocaleString()} · Available including credit $${spendableCash(n).toLocaleString()}.</p><p>Credit limit $${Math.trunc((n.finance?.credit??0)/100).toLocaleString()} · Interest rate ${n.finance?.rate??0}% per turn. Borrowing above half your limit can raise the rate; prolonged excess debt leads to forced sales and bankruptcy.</p><p>Food deliveries ${food} / ${population(state,state.player)} consumers.</p><p>${productionBudget(n).remaining} labour unassigned.</p><p>${n.projects.filter(p=>p.funding>0).length} research projects with planned funding.</p><p>${state.civilians.filter(c=>c.owner===state.player&&!c.order&&!c.sleep).length} civilians awaiting orders.</p>${researchFundingPanel()}${workforceSupplyPanel()}${button('Resolve turn','resolve')}`;
+  $('panelTitle').textContent='Before ending your turn';
+  html=endTurnWarnings(state).map(w=>w.kind==='capital'?`<section class="turn-danger"><h3>Enemy troops border your capital</h3><p>${w.nations.map(id=>esc(countryName(state,id))).join(', ')} ${w.nations.length===1?'is':'are'} at war with you and ${w.nations.length===1?'has':'have'} troops in a neighbouring province.</p>${button('Review capital','focusTile',{id:n.capital})}</section>`:`<section class="turn-danger"><h3>Food will run out</h3><p>You can transport more food home. Adjust your shipping before ending the turn.</p>${button('Adjust transport','panel',{name:'transport'})}</section>`).join('')+`<div class="actions">${button('Return to map','cancelEndTurn')}${button('End turn anyway','resolve')}</div>`;
  }else if(currentPanel==='menu'){
   html='<p class="notice">Single-player development build. Some original-game systems remain unfinished.</p><p>Your campaign is saved on this device. Export a backup before uninstalling, clearing app data or moving to another device. Windows game saves cannot be imported.</p>'+button('Export save','export')+'<h3>Import rebuild save</h3><input type="file" id="importSave" accept="application/json,.json"><h3>New development campaign</h3>'+button('New England campaign','newGame')+'<p>Export your current game before starting again.</p>';
  }
@@ -403,6 +422,7 @@ document.addEventListener('click',e=>{if(pointerStartedOnMap&&e.detail>0){pointe
  case 'diplomacyMapView':diplomacyUI.mapView=a.view;if(['information','grants'].includes(diplomacyUI.mode))diplomacyUI.mode='information';diplomacyUI.action=null;diplomacyUI.receipt=null;renderPanel();break;
  case 'diplomacyCancel':issue(a);diplomacyUI.receipt=a.type==='diplomaticGrant'?'Grant rescinded. Any reserved money was refunded.':'Diplomatic order rescinded.';renderPanel();break;
  case 'panel':openPanel(a.name);break;
+ case 'cancelEndTurn':closePanel();break;
  case 'nextAvailable':selectNextAvailable();break;
  case 'autoProduction':issue({type:'autoProduction',enabled:!nation().autoProduction});break;
  case 'deselectCivilian':civilian=null;renderSelection();break;
@@ -464,7 +484,7 @@ document.addEventListener('click',e=>{if(pointerStartedOnMap&&e.detail>0){pointe
  case 'fund':issue({type:'researchFunding',...a});break;
  case 'goal':issue({type:'researchGoal',tech:a.tech});break;
  case 'cancelResearch':if(confirm('Cancel this project and lose its investment?'))issue({type:'researchCancel',tech:a.tech});break;
- case 'resolve':try{storage.setItem(SAVE+'-previous',saveGame(state));}catch(error){toast('The turn has not advanced: '+error.message);break;}state=beginTurn(state);if(state.outcome){currentPanel='reports';}else if(state.pendingDiplomacy){currentPanel='diplomacy';}else if(state.market.complete){state=resolveTurn(state);currentPanel='reports';}else currentPanel='trade';persist();render();break;
+ case 'resolve':advanceCampaignTurn();break;
  case 'finishTurn':state=resolveTurn(state);persist();currentPanel='reports';render();break;
  case 'export':exportFile(saveGame(state),`${nation().name}-${state.year}.json`);break;
  case 'newGame':if(confirm('Start a new development campaign? Export first to retain this save.')){state=createGame({transportModel:'ports'});civilian=null;persist();closePanel();home();render();}break;
@@ -474,7 +494,7 @@ document.addEventListener('change',e=>{if(e.target.matches('[data-cargo]'))try{i
 document.querySelectorAll('[data-panel]').forEach(b=>b.onclick=()=>openPanel(b.dataset.panel));
 
 $('menu').onclick=()=>openPanel('menu');$('closePanel').onclick=closePanel;$('panel').addEventListener('cancel',e=>{if(state.market){e.preventDefault();return;}currentPanel=null;});
-$('home').onclick=home;$('strategic').onclick=()=>map.fit();$('nationView').onclick=()=>map.fitNation();$('zoomIn').onclick=()=>map.zoom(1.25);$('zoomOut').onclick=()=>map.zoom(.8);$('endTurn').onclick=()=>openPanel('review');
+$('home').onclick=home;$('strategic').onclick=()=>map.fit();$('nationView').onclick=()=>map.fitNation();$('zoomIn').onclick=()=>map.zoom(1.25);$('zoomOut').onclick=()=>map.zoom(.8);$('endTurn').onclick=requestCampaignTurn;
 home();render();selectNextAvailable(false);
 if(state.pendingDiplomacy)openPanel('diplomacy');
 else if(state.market)openPanel('trade');

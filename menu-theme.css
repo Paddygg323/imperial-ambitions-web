@@ -187,3 +187,11 @@
 .nation-exports p {font:11px/1.4 Georgia;color:var(--menu-muted);margin:7px 0 0}
 @media(max-width:700px){.subsidy-choices {gap:8px 4px;justify-content:center}.menu-theme .subsidy-choice {width:64px;min-height:83px;font-size:12px}.subsidy-choice .subsidy-choice-art {width:60px;height:60px}.menu-enamel-tabs .subsidy-icon {width:25px;height:25px}}
 @media(prefers-reduced-motion:reduce){.grant-switch-thumb {transition:none}}
+/* End turn is interrupted only by actionable danger, not an economy ledger. */
+[data-view=review] .turn-danger{padding:12px 16px;margin:0 0 16px;border-left:4px solid #9d3e29;background:#f1dbab80}
+[data-view=review] .turn-danger h3{margin:0 0 8px}
+[data-view=review] .actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px}
+[data-view=review] .actions button{flex:1 1 145px;min-height:44px}
+
+#panel[data-view=review] {height:fit-content;max-height:94dvh;width:min(620px,94%)}
+#panel[data-view=review] #panelBody {min-height:0}
