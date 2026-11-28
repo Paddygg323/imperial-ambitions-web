@@ -34,6 +34,9 @@ export function drawMilitarySprite(ctx,image,type,x,y,size){
 // figures are an illustration convention, never a troop-count simulation.
 export function battleFormation(type){
  const category=ARMY[type]?.category??0;
- const positions=category>=8||category===4?[[50,52,82]]:category>=5?[[35,39,61],[65,58,61]]:[[35,34,47],[66,42,47],[48,66,47]];
- return `<span class="battle-formation formation-${category}" aria-hidden="true">${positions.map(([x,y,size])=>`<span class="formation-figure" style="left:${x}%;top:${y}%;width:${size}%;height:${size}%">${militaryPortrait(type)}</span>`).join('')}</span>`;
+ const positions=category>=8||category===4?[[50,49,95]]:category>=5?[[33,34,73],[66,58,73]]:[[31,29,59],[68,36,59],[48,66,59]];
+ // Reuse the same painted source at a fixed scale. Three clipped layers retain
+ // the face/body silhouette; only lower-leg rotations change during a stride.
+ const portrait=militaryPortrait(type),parts=category>=8?portrait:`<span class="pose-part pose-upper">${portrait}</span><span class="pose-part pose-leg-left">${portrait}</span><span class="pose-part pose-leg-right">${portrait}</span>`;
+ return `<span class="battle-formation formation-${category}" aria-hidden="true">${positions.map(([x,y,size],i)=>`<span class="formation-figure" style="left:${x}%;top:${y}%;width:${size}%;height:${size}%;--step-delay:${-i*.12}s"><span class="battle-facing"><span class="battle-pose">${parts}</span></span></span>`).join('')}</span>`;
 }

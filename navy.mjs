@@ -6,6 +6,7 @@ import {beachheadTarget} from './beachhead.mjs';
 import {resolveSeaPatrols} from './campaign-naval.mjs';
 import {repairedHull} from './ship-repair.mjs';
 import {SHIPS} from './rules.mjs';
+import {seaKnowledge} from './sea-knowledge.mjs';
 import {portSeas,seaPath,revealCoast,revealAdjacentSeas} from './overseas.mjs';
 export function fleetPort(state,owner,location){return location==='home'?state.nations[owner].capital:location?.startsWith('port:')?location.slice(5):null;}
 export function shipSea(state,ship){const port=fleetPort(state,ship.owner,ship.location);return port?portSeas(state,port)[0]:ship.location;}
@@ -15,8 +16,12 @@ export function fleetRoute(state,owner,from,to){
  const sourcePort=fleetPort(state,owner,from),destinationPort=fleetPort(state,owner,to);
  if(destinationPort&&!canAnchorFleet(state,owner,state.tiles.find(t=>t.id===destinationPort)))return null;
  const starts=sourcePort?portSeas(state,sourcePort):[from],ends=destinationPort?portSeas(state,destinationPort):[to];
+ const known=seaKnowledge(state,owner).known;
+ // A legacy save can contain a ship in unrecorded water. Permit departure
+ // from its actual position, without granting any uncharted transit/destination.
+ for(const start of starts)known.add(start);
  let best=null;
- for(const start of starts)for(const end of ends){const path=seaPath(state.seas,start,end);if(!path)continue;
+ for(const start of starts)for(const end of ends){const path=seaPath(state.seas,start,end,known);if(!path)continue;
   const distance=path.length-1+Number(!!sourcePort)+Number(!!destinationPort);
   if(!best||distance<best.distance)best={path,distance,sourcePort,destinationPort};
  }
@@ -74,11 +79,19 @@ export function orderFleet(state,id,action){
  const destination=action.zone==='port:'+state.nations[id].capital?'home':action.zone;
  if(ships.every(s=>s.location===destination))throw Error('Fleet is already at this destination');
  const route=fleetRoute(state,id,ships[0].location,destination),range=Math.min(...ships.map(s=>SHIPS[s.type].move));
- if(!route||route.distance>range)throw Error('Destination is beyond the slowest selected ship movement range or is not an owned port');
+ if(!route||route.distance>range)throw Error('Choose a discovered sea within movement range, reachable through charted waters, or an owned port');
  const fleet='fleet'+state.sequence++;
  for(const s of ships){s.sleep=false;s.order={job:'sail',fleet,destination,...route};}
 }
 export function resolveFleets(state){
+ // Old saves may contain orders issued by the former uncharted-destination UI.
+ // Revalidate before battles or discovery; reject them without moving the fleet.
+ for(const ship of state.ships)if(ship.order?.job==='sail'){
+  const known=seaKnowledge(state,ship.owner).known;known.add(shipSea(state,ship));
+  if(!ship.order.path?.length||ship.order.path.some(zone=>!known.has(zone))){
+   ship.order=null;state.reports.push({nation:ship.owner,kind:'navy',text:'Sailing cancelled: the route must stay in discovered seas within movement range.'});
+  }
+ }
  const rosters=merchantRosters(state);
  const departingOrders=new Map(state.ships.map(s=>[s.id,s.order?{...s.order}:null]));
  const fleets=resolveSeaPatrols(state,departingOrders,allowed=>{

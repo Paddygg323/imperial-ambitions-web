@@ -1,0 +1,71 @@
+/* Presentation only. Painted figures, restrained ground, readable conditions. */
+.battle-view{--health-healthy:#49c16a;--health-wounded:#f4bd38;--health-critical:#e24939;--surrender-outline:#fff;--selected-regiment:#fff2af}
+.battle-view .battle-viewport,.battle-view .battle-board{
+ background:#7d8a50 url('assets/battle-meadow.png') center/cover;
+}
+.battle-view .battle-board{background-size:100% 100%;box-shadow:inset 0 0 70px #293b2420}
+.battle-view .battle-cell{fill:transparent;stroke:#2537201b;stroke-width:.55}
+.battle-view .battle-tile.reachable .battle-cell{fill:#cdd8a015;stroke:#c5d3a36b;stroke-width:.7}
+.battle-view .battle-tile.selected .battle-cell{fill:#ecd79324;stroke:var(--selected-regiment);stroke-width:3}
+.battle-view .battle-tile.target .battle-cell{fill:#b459351a;stroke:#ffc77c;stroke-width:2.5}
+.battle-view .battle-tile.wall:not(.friendly):not(.hostile){background:none;border:0;box-shadow:none}
+.battle-view .painted-cover{filter:saturate(.85) brightness(.96);opacity:1}
+.battle-view .battle-tile .battle-formation{opacity:1;filter:drop-shadow(0 2px 1px #172b2580)}
+.battle-view .battle-tile.spent .battle-formation{filter:saturate(.78) drop-shadow(0 2px 1px #172b2580);opacity:.92}
+.battle-view .battle-tile.spent .battle-pennant{opacity:.55}
+.battle-facing,.battle-pose,.pose-part{position:absolute;inset:0;display:block}
+.battle-facing{transform:scaleX(var(--facing,1))}
+.battle-pose{transform-origin:50% 85%}
+.pose-upper{clip-path:inset(0 0 27% 0)}
+.pose-leg-left{clip-path:polygon(0 72%,50% 72%,50% 100%,0 100%);transform-origin:35% 73%}
+.pose-leg-right{clip-path:polygon(50% 72%,100% 72%,100% 100%,50% 100%);transform-origin:65% 73%}
+.battle-view .battle-actor{z-index:20;pointer-events:none;isolation:auto;align-content:center;justify-items:center}
+.battle-actor .battle-formation{inset:0 0 10px}
+.is-travelling .battle-pose{animation:regiment-step .36s linear infinite;animation-delay:var(--step-delay)}
+.is-travelling .pose-leg-left{animation:leg-stride .36s ease-in-out infinite;animation-delay:var(--step-delay)}
+.is-travelling .pose-leg-right{animation:leg-stride .36s ease-in-out infinite reverse;animation-delay:var(--step-delay)}
+.is-travelling[data-motion=trot] .battle-pose{animation:horse-canter .3s ease-in-out infinite;animation-delay:var(--step-delay)}
+.is-travelling[data-motion=trot] .pose-leg-left,.is-travelling[data-motion=trot] .pose-leg-right{animation-duration:.3s}
+.is-travelling[data-motion=haul] .battle-pose{animation:gun-haul .4s ease-in-out infinite}
+.is-striking .battle-pose{animation:weapon-thrust .66s ease-in-out both;animation-delay:calc(var(--step-delay) * -0.25)}
+.is-drawing .battle-pose{animation:bow-draw .52s ease-in-out both}
+.is-firing .battle-pose{animation:volley-recoil .48s ease-out both;animation-delay:calc(var(--step-delay) * -0.3)}
+@keyframes regiment-step{0%,50%,100%{transform:translateY(0) rotate(-1deg)}25%,75%{transform:translateY(-1.5px) rotate(1deg)}}
+@keyframes leg-stride{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+@keyframes horse-canter{0%,100%{transform:translateY(0) rotate(-2deg)}45%{transform:translateY(-3px) rotate(2deg)}}
+@keyframes gun-haul{0%,100%{transform:translateY(0)}50%{transform:translateY(-.8px) rotate(-.5deg)}}
+@keyframes weapon-thrust{0%,100%{transform:rotate(0)}20%{transform:rotate(-4deg)}48%,65%{transform:rotate(8deg) translateX(2px)}}
+@keyframes bow-draw{0%,100%{transform:rotate(0)}35%{transform:rotate(-4deg) translateX(-2px)}55%{transform:rotate(2deg)}}
+@keyframes volley-recoil{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px) rotate(-3deg)}}
+
+/* Health is one unambiguous value. Morale keeps its separate blue detail bar. */
+.battle-view .battle-health{--health-color:var(--health-healthy);position:relative;display:block;height:8px;border:1px solid #16281a;background:#18281ce8;box-shadow:0 1px 1px #16281a80;border-radius:1px;overflow:hidden}
+.battle-view .battle-health.wounded{--health-color:var(--health-wounded)}
+.battle-view .battle-health.critical{--health-color:var(--health-critical)}
+.battle-health::before{content:'';position:absolute;inset:0 auto 0 0;width:var(--health);background:var(--health-color);box-shadow:inset 0 1px #ffffff80}
+.battle-health::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent 32%,#16281a99 32% 34%,transparent 34% 65%,#16281a99 65% 67%,transparent 67%)}
+.battle-health.critical::before{background:repeating-linear-gradient(130deg,var(--health-color) 0 5px,#b62b25 5px 7px)}
+.battle-view .battle-tile>.battle-health{position:absolute;width:72%;height:7px;bottom:0;z-index:6;background:#18281ce8}
+.battle-view .battle-condition .battle-health{height:8px;margin-top:4px;background:#18281ce8}
+.battle-view .overview .battle-tile>.battle-health{width:90%;height:4px;bottom:-1px;border-width:.5px}
+.battle-view .battle-tile .unit-caption{bottom:9px;font-size:9px;background:#1f302bca;border:0}
+.battle-view .battle-announcement{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.battle-view[aria-busy=true] .battle-tools button:not([data-do=skip]){opacity:.5}
+.battle-view .battle-tools [data-do=skip]{background:#dfc58e;color:#2e2b20}
+
+.battle-projectile,.battle-muzzle-flash,.battle-musket-smoke,.battle-cannon-smoke,.battle-melee-sweep,.battle-surrender-flag{position:absolute;pointer-events:none;z-index:35;transform-origin:0 50%}
+.battle-projectile{width:11px;height:2px;background:#f8e4ac;box-shadow:-2px 0 #76572c}
+.battle-projectile.arrow{height:2px;background:#9e713b;box-shadow:0 1px #f4e2ad;width:17px}
+.battle-projectile.arrow::after{content:'';position:absolute;right:-3px;top:-2px;border-left:5px solid #e9e5cc;border-top:3px solid transparent;border-bottom:3px solid transparent}
+.battle-projectile.cannon{width:5px;height:5px;border-radius:50%;background:#2d2e27;box-shadow:-2px -1px 1px #d5ca9a}
+.battle-muzzle-flash{width:17px;height:13px;background:#ffeac2;clip-path:polygon(0 35%,32% 29%,35% 0,57% 26%,100% 10%,72% 51%,92% 86%,49% 73%,25% 100%,23% 66%,0 72%)}
+.battle-musket-smoke,.battle-cannon-smoke{width:27px;height:21px;border-radius:43% 57% 46% 54%;background:radial-gradient(ellipse,#f0ead9cc,#c9c9b4aa 45%,#b6bea065 64%,transparent 73%);filter:blur(.6px)}
+.battle-cannon-smoke{width:49px;height:39px}
+.battle-view .battle-impact{position:absolute;width:36px;height:28px;border-radius:50%;pointer-events:none;z-index:36;background:radial-gradient(ellipse,#ecdbaba6,#a798705c 43%,transparent 72%)}
+.battle-view .steel-impact{width:22px;height:22px;background:#ffe1a1;clip-path:polygon(48% 0,55% 38%,91% 18%,66% 48%,100% 67%,59% 62%,40% 100%,42% 61%,0 55%,36% 45%)}
+.battle-melee-sweep{width:27px;height:32px;border-top:3px solid #f3dfad;border-radius:55%;box-shadow:0 -1px #76572c}
+.battle-view .battle-loss{position:absolute;z-index:40;font:bold 16px Georgia;color:#fff0c5;text-shadow:0 1px 2px #35271b;pointer-events:none}
+.battle-view .is-surrendering .battle-formation{filter:drop-shadow(2px 0 var(--surrender-outline)) drop-shadow(-2px 0 var(--surrender-outline)) drop-shadow(0 2px var(--surrender-outline)) drop-shadow(0 -2px var(--surrender-outline))}
+.battle-surrender-flag{width:17px;height:13px;margin:-35px 0 0 4px;background:#fffdf0;box-shadow:0 1px 2px #263628;border-left:2px solid #5a4935;transform:rotate(-6deg)}
+.battle-surrender-flag::after{content:'';position:absolute;left:-2px;top:0;height:26px;border-left:2px solid #5a4935}
+@media(prefers-reduced-motion:reduce){.battle-view .battle-pose,.battle-view .pose-part{animation:none!important}.battle-view .battle-impact,.battle-view .battle-loss{display:none}}

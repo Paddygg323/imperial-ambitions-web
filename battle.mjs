@@ -60,7 +60,7 @@ export function attackRegiment(state,unitId,targetId){
   const loss=wall?fortifiedDamage(a,d,{level:b.fortification.level,attackerSide:a.side,intact:true,generals,...terrain}):terrainDamage(a,d,{melee:isMelee,generals,...terrain});
   if(loss.wallDamage){b.fortification=damageWall(b,crossing,loss.wallDamage).fortification;b.log.push({kind:'wallDamage',tile:crossing,damage:loss.wallDamage});}
   Object.assign(d,applyTacticalDamage(d,loss.physicalLoss,loss.effectiveLoss));a.fireReady=false;
-  b.log.push({kind:'attack',unit:a.id,target:d.id,melee:isMelee,counter,...loss});
+  b.log.push({kind:'attack',unit:a.id,target:d.id,from:a.tile,to:d.tile,melee:isMelee,counter,...loss});
   // Native LaFireOn 0x61d07f..0x61d0dc: a broken or destroyed
   // emplacement collapses the intact wall section immediately in front.
   if(d.emplaced&&[1,3].includes(d.state)&&d.tile!==null&&d.tile>0&&intactWall(b,d.tile-1)){
@@ -117,17 +117,17 @@ function fleeRegiment(b,u){
   if(distance<best||distance===best&&(randomWord(b)&1)){best=distance;destination=tile;}
  }
  const path=paths.get(destination);
- if(destination!==from){b.cells[from].unit=null;u.tile=destination;u.moveLeft=Math.max(0,u.moveLeft-path.slice(1).reduce((n,t)=>n+tacticalStepCost(u,b.cells[t].terrain)/10,0));b.cells[destination].unit=u.id;}
+ if(destination!==from){b.cells[from].unit=null;u.tile=destination;u.moveLeft=Math.max(0,u.moveLeft-path.slice(1).reduce((n,t)=>n+tacticalStepCost(u,b.cells[t].terrain)/10,0));b.cells[destination].unit=u.id;b.log.push({kind:'move',unit:u.id,from,to:destination,path});}
  const exit=u.side===0?0:b.activeWidth-1;
  if(u.tile%b.width===exit){
-  b.cells[u.tile].unit=null;u.tile=null;u.state=2;u.escaped=true;b.log.push({kind:'escaped',unit:u.id,from});return;
+  const at=u.tile;b.cells[u.tile].unit=null;u.tile=null;u.state=2;u.escaped=true;b.log.push({kind:'escaped',unit:u.id,from,at});return;
  }
  const pursuers=b.units.filter(e=>e.side!==u.side&&e.tile!==null&&e.state===0).map(e=>({...e,distance:tacticalDistance(u.tile,e.tile,b.width,b.height)}));
  const disposition=fleesOrSurrenders(u,pursuers,{moved:destination!==from,roll:randomWord(b)>>>1});
  if(disposition==='surrendered'){
   b.cells[u.tile].unit=null;u.tile=null;u.hp=0;u.state=3;u.surrendered=true;
  }
- u.done=true;b.log.push({kind:disposition,unit:u.id,from,to:u.tile});
+ u.done=true;b.log.push({kind:disposition,unit:u.id,from,to:u.tile,at:destination});
 }
 // Manual p.54: heavy artillery cannot move and shoot on its own turn.
 // This does not consume its reserved shot for the opposing turn (p.61).
@@ -239,6 +239,7 @@ function combatCommand(b,side,action){
   const path=openFieldPaths(b,u.id).get(action.tile);requireBattle(path&&path.length>1,'Destination is not reachable this turn');
   for(const tile of path.slice(1)){
    const moving=b.units.find(x=>x.id===u.id);if(moving.state!==0||b.phase==='finished')break;
+   b.log.push({kind:'move',unit:moving.id,from:moving.tile,to:tile,path:[moving.tile,tile]});
    b.cells[moving.tile].unit=null;moving.tile=tile;moving.moveLeft=Math.max(0,moving.moveLeft-tacticalStepCost(moving,b.cells[tile].terrain)/10);moving.movedThisTurn=true;b.cells[tile].unit=moving.id;
    b=reservedFire(b,u.id);
   }

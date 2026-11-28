@@ -1,10 +1,11 @@
 import {invasionObjective} from './ai-invasion.mjs';
-// Rebuild exploration policy. Routes use charted seas and their immediate
-// frontier; target selection never inspects hidden coast/resource/owner data.
+// Travel to the charted edge, then let end-of-turn observation reveal neighbours.
+// Target selection never inspects hidden coast/resource/owner data.
 import {SHIPS} from './rules.mjs';
 import {transport} from './economy.mjs';
 import {shipSea,fleetRoute} from './navy.mjs';
 import {portSeas} from './overseas.mjs';
+import {seaKnowledge} from './sea-knowledge.mjs';
 export function explorationOrder(s,id){
  const n=s.nations[id];if(id===s.player||!n?.alive||!s.seas)return null;
  const landing=invasionObjective(s,id);
@@ -16,18 +17,18 @@ export function explorationOrder(s,id){
  }
  if(!ship)return null;
  const start=shipSea(s,ship),zones=new Map(s.seas.zones.map(z=>[z.id,z]));if(!zones.has(start))return null;
- const known=new Set([...n.seenSea??[],start]),queue=[[start]],visited=new Set([start]),frontiers=[];
- while(queue.length){const path=queue.shift();for(const next of zones.get(path.at(-1)).adjacent){
-  if(visited.has(next))continue;visited.add(next);const route=[...path,next];
-  if(!known.has(next))frontiers.push(route);else queue.push(route);
- }}
+ const known=seaKnowledge(s,id).known;known.add(start);
+ const queue=[[start]],visited=new Set([start]),frontiers=[];
+ while(queue.length){const path=queue.shift(),zone=zones.get(path.at(-1));
+  if(zone.adjacent.some(next=>!known.has(next)))frontiers.push(path);
+  for(const next of zone.adjacent)if(known.has(next)&&!visited.has(next)){visited.add(next);queue.push([...path,next]);}
+ }
  frontiers.sort((a,b)=>a.length-b.length||a.at(-1).localeCompare(b.at(-1)));
  if(frontiers.length){
   const path=frontiers[0],steps=SHIPS[ship.type].move-Number(ship.location==='home');
-  let zone=path[Math.min(path.length-1,steps)];
-  const actual=fleetRoute(s,id,ship.location,zone);
-  if(!actual||actual.path.slice(0,-1).some(z=>!known.has(z)))zone=path[1];
-  if(zone!==start)return {type:'fleet',ships:[ship.id],job:'sail',zone};
+  const zone=path[Math.min(path.length-1,steps)];
+  if(zone!==start||ship.location==='home')return {type:'fleet',ships:[ship.id],job:'sail',zone};
+  return null; // Hold this charted sea until its neighbours are revealed.
  }
  if(ship.location!=='home'){
   const home=portSeas(s,n.capital)[0];

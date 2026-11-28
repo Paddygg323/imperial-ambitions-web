@@ -53,7 +53,7 @@ import {productionPlan} from './production-plan.mjs';
 import {planEconomy} from './ai.mjs';
 import {fundingStep,projectGain} from './research.mjs';
 import {setTradeOrder,openMarket,nextOffer,acceptOffer,deliverTrade,TRADE_GOODS} from './trade.mjs';
-import {revealInterior,revealAdjacentSeas} from './overseas.mjs';
+import {revealInterior} from './overseas.mjs';
 import {createHistoricalGameplayMap} from './map-new-game.mjs';
 import {orderFleet,resolveFleets,prepareFleets} from './navy.mjs';
 import {orderArmy,resolveArmies} from './army.mjs';
@@ -431,8 +431,8 @@ export function loadGame(text){requireRule(typeof text==='string'&&text.length<8
  // Do not invent missing AI planning history or replace existing human arrays.
  if(s.nations[s.player]?.interiorPlanning===undefined)s.nations[s.player].interiorPlanning=initialInteriorPlanning();
  migrateHistoricalRivers(s);initializeTradeRelations(s);repairMinorCapitalLosses(s);
- // Existing saves: these are actual sea positions, not pending sailing destinations.
- for(const ship of s.ships)if(ship.location?.startsWith('sea'))revealAdjacentSeas(s,ship.owner,ship.location);
+ // Loading must preserve charted knowledge. Observation occurs only when the
+ // turn resolves, including for older saves with previously uncharted positions.
  return s;}
 export function validateGame(s){
  requireRule(validDiplomaticAid(s),'Invalid diplomatic aid or pacts');

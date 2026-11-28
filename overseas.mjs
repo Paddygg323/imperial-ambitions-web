@@ -16,10 +16,11 @@ export function generateSeas(tiles,width=108,height=60){
  for(const z of zones){const adjacent=new Set(),coast=new Set();for(const id of z.cells)for(const q of neighbourIds(cells.get(id))){const other=assigned.get(q);if(other&&other!==z.id)adjacent.add(other);if(land.has(q))coast.add(q);}z.adjacent=[...adjacent];z.coast=[...coast];const center=z.cells[Math.floor(z.cells.length/2)];z.center=center;}
  return {zones,cellZones:Object.fromEntries(assigned),provenance:'Rebuild connected sea-zone partition; original naval movement distances apply to these zones.'};
 }
-export function seaPath(seas,from,to){
+export function seaPath(seas,from,to,allowed=null){
  const ix=new Map(seas.zones.map(z=>[z.id,z]));if(!ix.has(from)||!ix.has(to))return null;
+ if(allowed&&(!allowed.has(from)||!allowed.has(to)))return null;
  if(from===to)return [from];const queue=[[from]],seen=new Set([from]);
- while(queue.length){const path=queue.shift();for(const next of ix.get(path.at(-1))?.adjacent??[]){if(next===to)return [...path,next];if(!seen.has(next)){seen.add(next);queue.push([...path,next]);}}}return null;
+ while(queue.length){const path=queue.shift();for(const next of ix.get(path.at(-1))?.adjacent??[]){if(allowed&&!allowed.has(next))continue;if(next===to)return [...path,next];if(!seen.has(next)){seen.add(next);queue.push([...path,next]);}}}return null;
 }
 export const seaDistance=(seas,from,to)=>(seaPath(seas,from,to)?.length??Infinity)-1;
 export function portSeas(state,tileId){
