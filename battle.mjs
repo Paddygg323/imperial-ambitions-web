@@ -2,6 +2,7 @@ import {regimentMedals} from './army-experience.mjs';
 import {regimentRange,installEmplacedGuns} from './emplaced.mjs';
 import {victoryDecision,nextBattleSide,battleSideCounter} from './battle-victory.mjs';
 import {ARMY} from './rules.mjs';
+import {regimentStats} from './regiment-stats.mjs';
 import {tacticalMoveAllowance,tacticalMovementPaths,tacticalStepCost,deploymentTiles,tacticalDistance,tacticalNeighbours,retreatDistances} from './battlefield.mjs';
 import {usesMelee,terrainDamage,fortifiedDamage,artilleryWallDamage,applyTacticalDamage,rallyRegiment,fleesOrSurrenders} from './tactical.mjs';
 import {addFortification,canCrossWall,fortCrossing,fortAllowsShot,intactWall,damageWall} from './fort.mjs';
@@ -13,7 +14,7 @@ export function deploymentLimit(nation,units){
  const medals=Math.max(0,...units.filter(u=>u.type==='general').map(regimentMedals));
  return (nation.known.includes('95')?12:10)+medals;
 }
-export function createBattle({province,attacker,defender,forces,nations,activeWidth,cells,seed=1,fortLevel=0}){
+export function createBattle({province,attacker,defender,forces,nations,activeWidth,cells,seed=1,fortLevel=0,tribalOwners=[]}){
  requireBattle(attacker!==defender&&nations[attacker]&&nations[defender],'Battle requires two different nations');
  requireBattle(Number.isInteger(activeWidth)&&activeWidth>=17&&activeWidth<=29,'Invalid active battlefield width');
  requireBattle(Array.isArray(cells)&&cells.length===464,'Supply the tactical map');
@@ -24,15 +25,18 @@ export function createBattle({province,attacker,defender,forces,nations,activeWi
    requireBattle(u.owner===owner&&ARMY[u.type]&&typeof u.id==='string'&&!seen.has(u.id),'Invalid or duplicate battle regiment');
    requireBattle(Number.isInteger(u.hp)&&u.hp>0&&u.hp<=100,'Invalid regiment health');
    requireBattle(Number.isInteger(regimentMedals(u))&&regimentMedals(u)>=0&&regimentMedals(u)<=4,'Invalid medals');
-   seen.add(u.id);units.push({...structuredClone(u),side,tile:null,effective:u.hp,state:0,fireReady:true,medals:regimentMedals(u)});
+   seen.add(u.id);units.push({...structuredClone(u),tribal:tribalOwners.includes(owner),side,tile:null,effective:u.hp,state:0,fireReady:true,medals:regimentMedals(u)});
   }
  }
  const terrain=cells.map(c=>{requireBattle(Number.isInteger(c.terrain)&&c.terrain>=0&&c.terrain<=5&&!c.unit,'Invalid initial battlefield cell');return {...structuredClone(c),unit:null};});
  requireBattle(Number.isInteger(seed)&&seed>=0&&seed<=0xffffffff,'Invalid battle seed');
- const b=addFortification({schema:1,seed,province,attacker,defender,width:29,height:16,activeWidth,cells:terrain,units,
+ const b=addFortification({schema:1,tribalRules:1,seed,province,attacker,defender,width:29,height:16,activeWidth,cells:terrain,units,
   limits:[attacker,defender].map(id=>deploymentLimit(nations[id],units.filter(u=>u.owner===id))),
   ready:[false,false],phase:'deployment',activeSide:null,round:0,log:[]},fortLevel);
- return fortLevel?installEmplacedGuns(b,nations[defender]):b;
+ if(!fortLevel)return b;
+ const fortified=installEmplacedGuns(b,nations[defender]);
+ for(const u of fortified.units)u.tribal=tribalOwners.includes(u.owner);
+ return fortified;
 }
 
 // Low-level combat operation. The battle controller will also check whose
@@ -53,7 +57,7 @@ export function attackRegiment(state,unitId,targetId){
  const entangled=b.units.some(e=>e.side!==u.side&&e.tile!==null&&e.state===0&&tacticalDistance(u.tile,e.tile,b.width,b.height)===1);
  requireBattle(!entangled||distance===1,'Regiment is engaged with an adjacent enemy');
  requireBattle(fortAllowsShot(b,u.tile,target.tile,{artillery:ARMY[u.type].category>=8}),'Fort wall blocks this shot');
- requireBattle(distance>0&&(melee||ARMY[u.type].firepower>0&&distance<=regimentRange(u)),'Target is out of attack range');
+ requireBattle(distance>0&&(melee||regimentStats(u).firepower>0&&distance<=regimentRange(u)),'Target is out of attack range');
  function strike(a,d,isMelee,counter=false){
   const generals=b.units.filter(x=>x.type==='general'&&x.side===d.side&&x.tile!==null&&x.state===0);
   const terrain={attackerTerrain:b.cells[a.tile].terrain,defenderTerrain:b.cells[d.tile].terrain};
@@ -117,7 +121,7 @@ function fleeRegiment(b,u){
   if(distance<best||distance===best&&(randomWord(b)&1)){best=distance;destination=tile;}
  }
  const path=paths.get(destination);
- if(destination!==from){b.cells[from].unit=null;u.tile=destination;u.moveLeft=Math.max(0,u.moveLeft-path.slice(1).reduce((n,t)=>n+tacticalStepCost(u,b.cells[t].terrain)/10,0));b.cells[destination].unit=u.id;b.log.push({kind:'move',unit:u.id,from,to:destination,path});}
+ if(destination!==from){b.cells[from].unit=null;u.tile=destination;u.moveLeft=Math.max(0,Math.round(u.moveLeft*10)-path.slice(1).reduce((n,t)=>n+tacticalStepCost(u,b.cells[t].terrain),0))/10;b.cells[destination].unit=u.id;b.log.push({kind:'move',unit:u.id,from,to:destination,path});}
  const exit=u.side===0?0:b.activeWidth-1;
  if(u.tile%b.width===exit){
   const at=u.tile;b.cells[u.tile].unit=null;u.tile=null;u.state=2;u.escaped=true;b.log.push({kind:'escaped',unit:u.id,from,at});return;
@@ -144,11 +148,11 @@ function checkOutcome(b,includeTimeout=true){
 export function canTargetRegiment(b,u,target){
  if(!u||!target||u.side===target.side||u.tile===null||target.tile===null||u.state!==0||target.state===3||!u.fireReady)return false;
  const distance=tacticalDistance(u.tile,target.tile,b.width,b.height),crossing=fortCrossing(b,u.tile,target.tile),wall=crossing&&intactWall(b,crossing);
- if(!(distance===1&&!wall)&&!(ARMY[u.type].firepower>0&&distance<=regimentRange(u)))return false;
+ if(!(distance===1&&!wall)&&!(regimentStats(u).firepower>0&&distance<=regimentRange(u)))return false;
  if(distance!==1&&b.units.some(e=>e.side!==u.side&&e.tile!==null&&e.state===0&&tacticalDistance(u.tile,e.tile,b.width,b.height)===1))return false;
  return fortAllowsShot(b,u.tile,target.tile,{artillery:ARMY[u.type].category>=8});
 }
-function canShoot(b,u,target){return ARMY[u.type].firepower>0&&canTargetRegiment(b,u,target);}
+function canShoot(b,u,target){return regimentStats(u).firepower>0&&canTargetRegiment(b,u,target);}
 // Shared by touch targeting and command validation; never offer an order
 // which would be rejected for range, occupancy, movement or engagement.
 export function canBombardWall(b,u,tile){
@@ -256,7 +260,7 @@ function combatCommand(b,side,action){
   for(const tile of path.slice(1)){
    const moving=b.units.find(x=>x.id===u.id);if(moving.state!==0||b.phase==='finished')break;
    b.log.push({kind:'move',unit:moving.id,from:moving.tile,to:tile,path:[moving.tile,tile]});
-   b.cells[moving.tile].unit=null;moving.tile=tile;moving.moveLeft=Math.max(0,moving.moveLeft-tacticalStepCost(moving,b.cells[tile].terrain)/10);moving.movedThisTurn=true;b.cells[tile].unit=moving.id;
+   b.cells[moving.tile].unit=null;moving.tile=tile;moving.moveLeft=Math.max(0,Math.round(moving.moveLeft*10)-tacticalStepCost(moving,b.cells[tile].terrain))/10;moving.movedThisTurn=true;b.cells[tile].unit=moving.id;
    b=reservedFire(b,u.id);
   }
   return b;

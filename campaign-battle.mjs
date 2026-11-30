@@ -1,4 +1,5 @@
 import {militaryController} from './province-control.mjs';
+import {tribalCountries} from './regiment-stats.mjs';
 import {finishTurnEconomy} from './engine.mjs';
 import {conquerProvince} from './conquest.mjs';
 import {campaignBattlefield} from './battle-map.mjs';
@@ -26,7 +27,7 @@ export function startLandBattle(state,{cells,activeWidth,seed=state.seed}={}){
  const nations={...s.nations,[attack.defender]:s.nations[attack.defender]??{known:[]}};
  const map=campaignBattlefield(forces,nations[attack.defender],attack.fortLevel);
  cells??=map.cells;activeWidth??=map.activeWidth;
- const battle=createBattle({province:attack.province,attacker:attack.attacker,defender:attack.defender,forces,nations,cells,activeWidth,seed,fortLevel:attack.fortLevel});
+ const battle=createBattle({province:attack.province,attacker:attack.attacker,defender:attack.defender,forces,nations,cells,activeWidth,seed,fortLevel:attack.fortLevel,tribalOwners:tribalCountries(s)});
  s.activeLandBattle={attack,battle,roster:structuredClone([...forces[attack.attacker],...forces[attack.defender]])};
  return s;
 }

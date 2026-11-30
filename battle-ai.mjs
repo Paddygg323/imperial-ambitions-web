@@ -1,3 +1,4 @@
+import {regimentStats} from './regiment-stats.mjs';
 import {regimentRange} from './emplaced.mjs';
 // Rebuild tactical AI policy, not a copy of the original AI. All actions go
 // through battleCommand; the opponent has no extra movement, fire or health.
@@ -18,7 +19,7 @@ export function chooseBattleAction(b,nation){
   const reserves=own.filter(u=>u.tile===null).sort((a,c)=>deployValue(c)-deployValue(a)||a.id.localeCompare(c.id));
   const tiles=deploymentTiles(b,side);
   if(placed.filter(u=>!u.emplaced).length>=b.limits[side]||!reserves.length||!tiles.length)return {type:'ready'};
-  const u=reserves[0],d=ARMY[u.type],front=d.melee>=d.firepower&&u.type!=='general';
+  const u=reserves[0],d=regimentStats(u),front=d.melee>=d.firepower&&u.type!=='general';
   tiles.sort((a,c)=>{
    const rank=t=>Math.abs(Math.floor(t/b.width)-Math.floor(b.height/2))*3+(front?(side===0?-1:1):(side===0?1:-1))*(t%b.width);
    return rank(a)-rank(c)||a-c;
@@ -51,7 +52,7 @@ export function chooseBattleAction(b,nation){
  // Manual p63: against an unreinforced fort, draw its shot with infantry
  // before moving light artillery into its firing zone. No combat-rule changes.
  const diversion=side===0&&b.fortification&&enemies.length&&enemies.every(u=>u.emplaced)&&placed.some(u=>u.state===0&&ARMY[u.type].category===8);
- const bait=diversion?placed.filter(u=>u.state===0&&ARMY[u.type].category<8&&ARMY[u.type].firepower>0&&u.type!=='general').sort((a,c)=>a.hp-c.hp||a.id.localeCompare(c.id))[0]:null;
+ const bait=diversion?placed.filter(u=>u.state===0&&ARMY[u.type].category<8&&regimentStats(u).firepower>0&&u.type!=='general').sort((a,c)=>a.hp-c.hp||a.id.localeCompare(c.id))[0]:null;
  const readyEmplacements=diversion?enemies.filter(u=>u.state===0&&u.fireReady):[];
  if(bait&&readyEmplacements.length&&!bait.done&&bait.fireReady&&bait.moveLeft>0){
   let destination=bait.tile,nearest=Math.min(...enemies.map(e=>distance(bait.tile,e.tile)));
@@ -60,7 +61,7 @@ export function chooseBattleAction(b,nation){
  }
  let best=null;
  for(const u of available){
-  const def=ARMY[u.type];if(!u.fireReady||def.category===9&&u.movedThisTurn)continue;
+  const def=regimentStats(u);if(!u.fireReady||def.category===9&&u.movedThisTurn)continue;
   for(const target of enemies){
    if(!canTargetRegiment(b,u,target))continue;
    const crossing=fortCrossing(b,u.tile,target.tile),wall=crossing&&intactWall(b,crossing);
@@ -100,7 +101,7 @@ export function chooseBattleAction(b,nation){
  // Advance into useful weapon range; generals follow wounded allies.
  for(const u of available){
   if(!u.moveLeft)continue;
-  const def=ARMY[u.type],isGeneral=u.type==='general';
+  const def=regimentStats(u),isGeneral=u.type==='general';
   
   const siegeGun=closedFort&&[8,9].includes(def.category);
   // Keep infantry out of the killing ground until artillery opens a breach.
@@ -157,7 +158,7 @@ export function siegeBreachTile(b){
  return candidates[0]?.t??null;
 }
 function placedGenerals(b,side){return b.units.filter(u=>u.side===side&&u.type==='general'&&u.tile!==null&&u.state===0);}
-function deployValue(u){const d=ARMY[u.type];return u.type==='general'?1000+u.medals:(d.firepower+d.melee+d.defence)*u.hp/100;}
+function deployValue(u){const d=regimentStats(u);return u.type==='general'?1000+u.medals:(d.firepower+d.melee+d.defence)*u.hp/100;}
 export function stepBattleAI(b,nation){
  const action=chooseBattleAction(b,nation);
  return action?battleCommand(b,nation,action):b;

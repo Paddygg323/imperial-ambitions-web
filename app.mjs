@@ -1,3 +1,4 @@
+import {tribalCountries} from './regiment-stats.mjs';
 import {nationEmblem} from './heraldry.mjs';
 import {createAttackConfirmation} from './attack-confirmation.mjs';
 import {endTurnWarnings} from './end-turn-warning.mjs';
@@ -128,7 +129,7 @@ function syncCampaignBattle(){
   if(!state.activeLandBattle){$('campaignBattle').hidden=true;$('app').inert=false;render();return;}
   const b=state.activeLandBattle.battle,automated=![b.attacker,b.defender].includes(state.player);
   $('campaignBattleError').textContent='';$('continueCampaign').hidden=b.phase!=='finished';
-  battleView=mountBattle($('battleSurface'),{battle:b,player:automated?b.attacker:state.player,automated,nativeOwners:Object.values(state.minors??{}).filter(n=>state.provinces.some(p=>p.town===n.capital&&!p.old)).map(n=>n.id),nationColors:Object.fromEntries(Object.entries({...state.minors,...state.nations}).map(([id,n])=>[id,n.color])),
+  battleView=mountBattle($('battleSurface'),{battle:b,player:automated?b.attacker:state.player,automated,nativeOwners:tribalCountries(state),nationColors:Object.fromEntries(Object.entries({...state.minors,...state.nations}).map(([id,n])=>[id,n.color])),
    onChange:battle=>{state.activeLandBattle.battle=battle;$('battleSaveStatus').textContent=persist()?'Progress saved automatically':'Save failed — keep this window open';},
    onFinish:()=>{if(automated)setTimeout(completeCampaignBattle,0);else $('continueCampaign').hidden=false;}
   });

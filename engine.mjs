@@ -1,4 +1,5 @@
 import {tileLabel} from './location-label.mjs';
+import {restoreTribalBattleRules} from './regiment-stats.mjs';
 import {orderMinorJoin,issueMinorJoins,validMinorJoins} from './minor-join-offers.mjs';
 import {orderAlliance,issueAllianceOffers,answerAlliance,validAllianceOffers} from './alliance-offers.mjs';
 import {queueComputerAllianceOffers} from './campaign-alliance-seeking.mjs';
@@ -431,6 +432,7 @@ export function loadGame(text){requireRule(typeof text==='string'&&text.length<8
  // Do not invent missing AI planning history or replace existing human arrays.
  if(s.nations[s.player]?.interiorPlanning===undefined)s.nations[s.player].interiorPlanning=initialInteriorPlanning();
  migrateHistoricalRivers(s);initializeTradeRelations(s);repairMinorCapitalLosses(s);
+ restoreTribalBattleRules(s);
  // Loading must preserve charted knowledge. Observation occurs only when the
  // turn resolves, including for older saves with previously uncharted positions.
  return s;}

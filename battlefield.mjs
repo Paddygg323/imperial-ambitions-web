@@ -1,10 +1,11 @@
 import {canCrossWall} from './fort.mjs';
 import {ARMY} from './rules.mjs';
+import {regimentMoveAllowance} from './regiment-stats.mjs';
 
 // Turn reset0x61a1af..0x61a1c4 and CalculateMoveMap0x6189b4:
-// only broken levy (native type0), not every light infantry, doubles speed.
+// only European broken levy (native type0) doubles speed.
 export function tacticalMoveAllowance(unit){
- return unit.emplaced?0:ARMY[unit.type].move*(unit.state===1&&ARMY[unit.type].nativeId===0?2:1);
+ return regimentMoveAllowance(unit);
 }
 
 // Native movement table0x711ce0 and category flag0x751f0c. Use tenths

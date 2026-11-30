@@ -1,10 +1,11 @@
 import {ARMY} from './rules.mjs';
+import {regimentStats} from './regiment-stats.mjs';
 
 // Original FireOn 0x61c683..0x61c727: against a broken adjacent target,
 // prefer ranged power only when it exceeds melee. Healthy targets force
 // melee at adjacency; an intact wall is handled separately by the caller.
 export function usesMelee(attacker,defender,{adjacent,wall=false}){
- const stats=ARMY[attacker.type];if(!stats)throw Error('Unknown regiment');
+ const stats=regimentStats(attacker);
  return adjacent&&!wall&&((defender.state??0)===0||Math.max(1,stats.melee)>=stats.firepower);
 }
 
@@ -39,17 +40,17 @@ export function rallyRegiment(unit,medals,roll=0){
 
 // Original FleeUnit 0x61a790 after movement. The caller must first resolve
 // retreat movement and supply distances from its final tile. This reproduces
-// the non-tribal surrender check, not the original retreat path selection.
+// the owner-adjusted surrender check, not the original retreat path selection.
 export function fleesOrSurrenders(unit,pursuers,{moved,roll}){
  if(unit.state!==1)throw Error('Only a broken regiment flees');
  if(!ARMY[unit.type]||!Number.isInteger(unit.hp)||unit.hp<=0||unit.hp>100||typeof moved!=='boolean'||!Number.isInteger(roll)||roll<0)throw Error('Invalid fleeing regiment');
  if(!moved)return 'surrendered';
- const ownStrength=ARMY[unit.type].firepower*10*unit.hp;
+ const ownStrength=regimentStats(unit).firepower*10*unit.hp;
  let pressure=0;
  for(const enemy of pursuers){
   if(enemy.state!==0||enemy.distance>=3)continue;
   if(!ARMY[enemy.type]||!Number.isFinite(enemy.distance)||enemy.distance<0||!Number.isInteger(enemy.hp)||enemy.hp<=0||enemy.hp>100)throw Error('Invalid pursuer');
-  pressure+=ARMY[enemy.type].firepower*10*enemy.hp;
+  pressure+=regimentStats(enemy).firepower*10*enemy.hp;
  }
  pressure=Math.min(pressure,3*ownStrength);
  return pressure>0&&roll%pressure>ownStrength?'surrendered':'fleeing';
@@ -70,20 +71,19 @@ export function openFieldDamage(attacker,defender,{melee=false,generals=[]}={}){
  return damageLosses(rawRegimentDamage(attacker,defender,melee),generals);
 }
 // Native FireOn 0x61c841..0x61c993: source terrain reduces attacking
-// power; trained light infantry gets 20% cover on target terrain1/2.
+// power; trained light infantry and tribal units get 20% target-terrain1/2 cover.
 // Range/line-of-fire legality remains the controller's responsibility.
 export function terrainDamage(attacker,defender,{melee=false,generals=[],attackerTerrain=0,defenderTerrain=0}={}){
  return damageLosses(rawRegimentDamage(attacker,defender,melee,attackerTerrain,defenderTerrain),generals);
 }
 function rawRegimentDamage(attacker,defender,melee,attackerTerrain=0,defenderTerrain=0){
- const a=ARMY[attacker.type],d=ARMY[defender.type];
- if(!a||!d)throw Error('Unknown regiment');
+ const a=regimentStats(attacker),d=regimentStats(defender);
  if(!Number.isInteger(attacker.medals)||attacker.medals<0||attacker.medals>4||!Number.isFinite(attacker.hp)||attacker.hp<0||attacker.hp>100)throw Error('Invalid attacker');
  const base=melee?Math.max(1,a.melee):a.firepower;
  if(![attackerTerrain,defenderTerrain].every(t=>Number.isInteger(t)&&t>=0&&t<=5))throw Error('Unknown tactical terrain');
  const source=[0,3,5].includes(a.category)&&attackerTerrain!==4?0:attackerTerrain;
  const attack=Math.fround(base*10*(1+attacker.medals*.1)*attacker.hp*.01*[1,.75,.75,1,0,0][source]);
- const cover=[1,2].includes(defenderTerrain)&&[1,2,3].includes(d.nativeId)?.8:1;
+ const cover=[1,2].includes(defenderTerrain)&&(defender.tribal||[1,2,3].includes(d.nativeId))?.8:1;
  const category=(melee?[130,100,100,130,100,100,100,100,150,150]:[100,100,100,100,100,130,130,130,100,100])[d.category];
  // x87 keeps intermediates extended until the native float store. Preserve
  // the original 0.01f category conversion before truncating damage to int.
@@ -115,7 +115,7 @@ export function fortifiedDamage(attacker,defender,{level,attackerSide,intact=tru
  return {...damageLosses(damage,generals),wallDamage};
 }
 export function artilleryWallDamage(attacker,collateral=false,terrain=0){
- const def=ARMY[attacker.type];
+ const def=regimentStats(attacker);
  if(!def||def.category<8)throw Error('Only artillery can bombard a wall');
  if(!Number.isInteger(attacker.medals)||attacker.medals<0||attacker.medals>4||!Number.isFinite(attacker.hp)||attacker.hp<0||attacker.hp>100)throw Error('Invalid attacker');
  if(!Number.isInteger(terrain)||terrain<0||terrain>5)throw Error('Unknown tactical terrain');
