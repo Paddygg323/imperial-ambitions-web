@@ -42,8 +42,9 @@ export function drawMilitarySprite(ctx,image,type,x,y,size){
 // framing for standing units and temporary movement/attack actors.
 export function battleFormation(type,native=false){
  const category=ARMY[type]?.category??0;
+ const weapon=category>=8?'cannon':type==='bowman'?'bow':type==='pikeman'||type==='lancer'?'thrust':type==='levy'||type==='halberdier'||category>=4&&category<=6?'swing':'firearm';
  // Reuse the same painted source at a fixed scale. Three clipped layers retain
- // the face/body silhouette; only lower-leg rotations change during a stride.
+ // the face/body silhouette; stride and weapon-specific action transforms share it.
  const portrait=militaryPortrait(type,native),parts=category>=8?portrait:`<span class="pose-part pose-upper">${portrait}</span><span class="pose-part pose-leg-left">${portrait}</span><span class="pose-part pose-leg-right">${portrait}</span>`;
- return `<span class="battle-formation formation-${category}" aria-hidden="true"><span class="formation-figure" style="left:50%;top:49%;width:95%;height:95%;--step-delay:0s"><span class="battle-facing"><span class="battle-pose">${parts}</span></span></span></span>`;
+ return `<span class="battle-formation formation-${category}" data-weapon="${weapon}" aria-hidden="true"><span class="formation-figure" style="left:50%;top:49%;width:95%;height:95%;--step-delay:0s"><span class="battle-facing"><span class="battle-pose">${parts}</span></span></span></span>`;
 }

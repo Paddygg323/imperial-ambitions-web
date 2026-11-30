@@ -44,6 +44,7 @@ import {TRADE_POLICIES,atWar,diplomaticCountries,officeCost} from './diplomacy.m
 import {landAttackChoices,planLandAttack} from './land-attack.mjs';
 import {startLandBattle,finishLandBattle} from './campaign-battle.mjs';
 import {mountBattle} from './battle-view.mjs';
+import {provinceBattleScenery} from './battle-scenery.mjs';
 import {createGame,command,beginTurn,resolveTurn,transport,labour,productionBudget,population,saveGame,loadGame} from './engine.mjs';
 import {TECHS,RECIPES,TERRAIN,WORKERS,ARMY,SHIPS,CIVILIANS,GOODS,nameOf,availableTech,goalPath,researchSlots,unitAvailable,maxDevelopment} from './rules.mjs';
 import {fundingStep,estimatedResearchTurns} from './research.mjs';
@@ -129,7 +130,7 @@ function syncCampaignBattle(){
   if(!state.activeLandBattle){$('campaignBattle').hidden=true;$('app').inert=false;render();return;}
   const b=state.activeLandBattle.battle,automated=![b.attacker,b.defender].includes(state.player);
   $('campaignBattleError').textContent='';$('continueCampaign').hidden=b.phase!=='finished';
-  battleView=mountBattle($('battleSurface'),{battle:b,player:automated?b.attacker:state.player,automated,nativeOwners:tribalCountries(state),nationColors:Object.fromEntries(Object.entries({...state.minors,...state.nations}).map(([id,n])=>[id,n.color])),
+  battleView=mountBattle($('battleSurface'),{battle:b,player:automated?b.attacker:state.player,automated,scenery:provinceBattleScenery(state,b.province),nativeOwners:tribalCountries(state),nationColors:Object.fromEntries(Object.entries({...state.minors,...state.nations}).map(([id,n])=>[id,n.color])),
    onChange:battle=>{state.activeLandBattle.battle=battle;$('battleSaveStatus').textContent=persist()?'Progress saved automatically':'Save failed — keep this window open';},
    onFinish:()=>{if(automated)setTimeout(completeCampaignBattle,0);else $('continueCampaign').hidden=false;}
   });

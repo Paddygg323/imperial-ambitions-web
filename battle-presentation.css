@@ -69,3 +69,70 @@
 .battle-surrender-flag{width:17px;height:13px;margin:-35px 0 0 4px;background:#fffdf0;box-shadow:0 1px 2px #263628;border-left:2px solid #5a4935;transform:rotate(-6deg)}
 .battle-surrender-flag::after{content:'';position:absolute;left:-2px;top:0;height:26px;border-left:2px solid #5a4935}
 @media(prefers-reduced-motion:reduce){.battle-view .battle-pose,.battle-view .pose-part{animation:none!important}.battle-view .battle-impact,.battle-view .battle-loss{display:none}}
+
+/* The field is a quiet stage; the province supplies scenery OUTSIDE its cells. */
+.battle-view .battle-viewport{background:#59654b}
+.battle-stage{--ground-wash:#7b89599e;position:relative;box-sizing:border-box;padding:var(--surround,72px);background:#718052;flex:none;margin-block:auto;isolation:isolate}
+.battle-stage.landscape-sand{--ground-wash:#b5a06fd9;background:#a79569}
+.battle-stage.landscape-tundra{--ground-wash:#969f92e0;background:#899283}
+.battle-stage.landscape-marsh{--ground-wash:#657b61d6;background:#5d7056}
+.battle-stage.overview-stage{margin-inline:auto}
+.battle-view .battle-stage{background-image:linear-gradient(var(--ground-wash),var(--ground-wash)),url('assets/battle-meadow.png');background-size:auto,1200px 800px}
+.battle-view .battle-stage .battle-board{position:relative;z-index:1;min-width:0;margin:0;background:none;box-shadow:none}
+.battle-scenery{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:hidden;mask-image:linear-gradient(to bottom,#000 calc(var(--surround)*.65),transparent calc(var(--surround)*1.3),transparent calc(100% - var(--surround)*1.3),#000 calc(100% - var(--surround)*.65)),linear-gradient(to right,#000 calc(var(--surround)*.65),transparent calc(var(--surround)*1.3),transparent calc(100% - var(--surround)*1.3),#000 calc(100% - var(--surround)*.65))}
+.battle-edge{position:absolute;display:block;width:var(--edge-size);height:var(--edge-size);background-image:url('assets/royal-biomes.png');background-size:300% 200%;background-repeat:no-repeat;filter:saturate(.8);mask-image:radial-gradient(ellipse at 50% 60%,#000 35%,transparent 72%)}
+.edge-north{transform:translate(-50%,-42%)}.edge-south{transform:translate(-50%,42%)}
+.edge-west{transform:translate(-42%,-50%)}.edge-east{transform:translate(42%,-50%)}
+.edge-grass,.edge-sand,.edge-tundra,.edge-field{background-image:none}
+.edge-grass{background:none}
+.edge-sand{background-image:url('assets/royal-desert.png');background-size:220% 220%;background-position:center;opacity:.65}
+.edge-tundra{background-image:url('assets/royal-ground.png');background-size:200% 200%;background-position:100% 100%;opacity:.5}
+.edge-field{background:repeating-linear-gradient(25deg,#c6b16e80 0 3px,#a28d594d 4px 5px);mask-image:radial-gradient(ellipse,#000 12%,transparent 68%)}
+.battle-edge.coastal::after{content:'';position:absolute;inset:22%;border-radius:50%;background:radial-gradient(ellipse,#64848580,transparent 72%);mix-blend-mode:multiply}
+.battle-view .battle-cell{top:-7.333%;bottom:auto;height:114.667%;stroke:#293e326b;stroke-width:1.05}
+.battle-view .painted-cover{mask-image:radial-gradient(ellipse at 50% 52%,#000 42%,#000c 59%,transparent 75%);filter:saturate(.9)}
+.battle-view .battle-tile .unit-caption{display:none}
+.battle-view .battle-tile>.battle-health{width:66%;bottom:0;height:6px;box-shadow:0 1px 2px #142619bb}
+.battle-view .battle-formation{inset:0 0 12px}
+.battle-view .battle-formation::before{left:24%;right:24%;bottom:1%;height:10%;background:#25332080;filter:blur(1px)}
+.battle-view .battle-tile.spent .battle-pennant{opacity:.72;transform:rotate(32deg);transform-origin:8% 100%}
+.battle-view .battle-tile.spent .battle-pose{filter:saturate(.72)}
+.battle-view .battle-tile.broken .battle-pennant{transform:rotate(68deg);transform-origin:8% 100%}
+.battle-view .battle-tile.critical .battle-pose{filter:saturate(.65)}
+.battle-view .wounded .pose-upper{transform:rotate(3deg) translateY(1px);transform-origin:48% 72%}
+.battle-view .critical .pose-upper,.battle-view .broken .pose-upper{transform:rotate(7deg) translateY(2px);transform-origin:48% 72%}
+.battle-view .overview .battle-pennant{width:17%;height:24%;right:0;opacity:1}
+.battle-view .overview .battle-formation{bottom:3px}
+/* Fixed source parts keep identity and scale. Action poses differ by weapon. */
+.is-striking [data-weapon=swing] .battle-pose{animation:regiment-swing .66s ease-in-out both}
+.is-striking [data-weapon=thrust] .battle-pose{animation:regiment-thrust .66s ease-in-out both}
+.is-striking [data-weapon=firearm] .battle-pose{animation:regiment-bayonet .66s ease-in-out both}
+.is-aiming .pose-upper{transform:rotate(-3deg) translateX(1px);transform-origin:48% 72%;transition:transform .15s ease-out}
+.is-firing [data-weapon=firearm] .battle-pose{animation:none}
+.is-firing [data-weapon=firearm] .pose-upper{animation:regiment-fire .36s ease-out both;transform-origin:48% 72%}
+.is-drawing .battle-pose{animation:none}
+.is-drawing .pose-upper{animation:regiment-draw .56s ease-in-out both;transform-origin:48% 72%}
+.is-reloading .pose-upper{animation:regiment-reload .3s ease-in-out both;transform-origin:48% 72%}
+.is-reloading [data-weapon=cannon] .battle-pose{animation:gun-settle .3s ease-out both}
+.is-hit .battle-pose{animation:regiment-hit .3s ease-out both}
+@keyframes regiment-swing{0%,100%{transform:rotate(0)}25%{transform:rotate(-12deg) translateX(-2px)}50%,62%{transform:rotate(13deg) translateX(3px)}}
+@keyframes regiment-thrust{0%,100%{transform:rotate(0)}22%{transform:rotate(-4deg) translateX(-3px)}48%,65%{transform:rotate(6deg) translateX(5px)}}
+@keyframes regiment-bayonet{0%,100%{transform:rotate(0)}20%{transform:rotate(-3deg) translateX(-2px)}48%,65%{transform:rotate(4deg) translateX(4px)}}
+@keyframes regiment-fire{0%{transform:rotate(-3deg) translateX(1px)}25%{transform:rotate(-6deg) translateX(-2px)}100%{transform:rotate(0)}}
+@keyframes regiment-draw{0%{transform:rotate(0)}35%,55%{transform:rotate(-5deg) translateX(-2px)}70%{transform:rotate(2deg)}100%{transform:rotate(0)}}
+@keyframes regiment-reload{0%,100%{transform:rotate(0)}45%{transform:rotate(7deg) translateY(1px)}}
+@keyframes gun-settle{0%{transform:translateX(-2px)}100%{transform:translateX(0)}}
+@keyframes regiment-hit{0%,100%{transform:translateX(0)}30%{transform:translateX(-3px) rotate(-4deg)}}
+@media(prefers-reduced-motion:reduce){.battle-view .battle-pose,.battle-view .pose-part{animation:none!important;transition:none!important}}
+
+/* Actual-play clarity: health above morale, explicit reactions and gate labels. */
+.battle-view .battle-tile>.battle-health{bottom:4px}
+.battle-view .battle-morale{position:absolute;z-index:6;left:17%;width:66%;height:3px;bottom:0;border:1px solid #1c302d;background:#18281ce8;box-sizing:border-box}
+.battle-view .battle-morale::before{content:'';display:block;height:100%;width:var(--morale);background:#91c6cb}
+.battle-view .wavering .battle-morale::before{background:#f2d187}
+.battle-view .wavering .battle-pennant{transform:rotate(48deg);transform-origin:8% 100%}
+.battle-view .overview .battle-tile>.battle-health{bottom:3px}
+.battle-view .overview .battle-morale{left:5%;width:90%;height:2px}
+.battle-view .overview .battle-cell{stroke:#253d3260;stroke-width:1}
+.battle-view .gate .wall-label{display:block;opacity:1;color:#fff1c7;background:#433b26dd;padding:1px 4px;border:1px solid #ba9e62;font-weight:bold}
+.battle-view .battle-reaction-label{position:absolute;z-index:42;transform:translate(-50%,-50%);white-space:nowrap;padding:3px 7px;border:1px solid #b8995d;background:#17363eed;color:#fff0c8;font:13px Georgia;box-shadow:0 1px 3px #17272080;pointer-events:none}
