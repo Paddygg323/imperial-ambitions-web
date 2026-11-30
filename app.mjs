@@ -1,4 +1,5 @@
 import {createMultiplayer} from './multiplayer-client.mjs';
+import {createMainMenu} from './main-menu.mjs';
 import {tribalCountries} from './regiment-stats.mjs';
 import {nationEmblem} from './heraldry.mjs';
 import {createAttackConfirmation} from './attack-confirmation.mjs';
@@ -8,7 +9,7 @@ import {diplomacyScreen,diplomaticChoice} from './diplomacy-screen.mjs';
 import {powerRankings} from './power-rankings.mjs';
 import {decorateRoyalUI,renderCabinet} from './royal-ui.mjs';
 import {campaignStorage,readStoredCampaign,mountSaveRecovery} from './save-recovery.mjs';
-import {SAVE_SLOT as SAVE} from './save-policy.mjs';
+import {SAVE_SLOT as SAVE,MAX_SAVE_BYTES} from './save-policy.mjs';
 import {researchAttention,relevantNews,newsPriority,strengthWarnings} from './news-priority.mjs';
 import {campaignFavouredPartner} from './campaign-external-resources.mjs';
 import {civilianMapOrder} from './map-orders.mjs';
@@ -57,12 +58,12 @@ const $=id=>document.getElementById(id), esc=v=>String(v).replace(/[&<>"']/g,c=>
 let state=createGame({transportModel:'ports'}),selected=null,civilian=null,fleetSelection=[],armySelection=[],currentPanel=null,industryTab='production',researchView='available',researchCategory='Show all',researchQuery='',researchLeaf='catalogue',messageTimer;
 const storage=campaignStorage(localStorage,window.AndroidGame),storedCampaign=readStoredCampaign(storage,SAVE,loadGame);
 if(storedCampaign.state)state=storedCampaign.state;
-let multiplayer=null,soloState=null;
+let multiplayer=null,soloState=null,mainMenu=null,campaignEntered=false,soloAvailable=!!storedCampaign.state;
 const nation=()=>state.nations[state.player];
 const button=(label,action,args={},disabled=false,pressed=null)=>`<button data-action="${action}" data-args="${esc(JSON.stringify(args))}" ${disabled?'disabled':''} ${pressed===null?'':`aria-pressed="${pressed}"`}>${esc(label)}</button>`;
 const qty=(value,action,args={},maximum=Infinity)=>`<div class="numbers">${button('−',action,{...args,value:value-1},value===0)}<b>${value}</b>${button('+',action,{...args,value:value+1},value>=maximum)}</div>`;
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(messageTimer);messageTimer=setTimeout(()=>$('toast').hidden=true,5000);}
-function persist(){if(multiplayer?.active)return true;if(storedCampaign.failure)return false;try{storage.setItem(SAVE,saveGame(state));return true;}catch(e){toast('Save failed: '+e.message);return false;}}
+function persist(){if(multiplayer?.active)return true;if(storedCampaign.failure||!campaignEntered)return false;try{storage.setItem(SAVE,saveGame(state));soloAvailable=true;return true;}catch(e){toast('Save failed: '+e.message);return false;}}
 function exportFile(json,name){if(window.AndroidGame?.exportSave){window.AndroidGame.exportSave(json,name);return;}const url=URL.createObjectURL(new Blob([json],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 let lastMapOrder=null;
 const attackConfirmation=createAttackConfirmation();
@@ -135,7 +136,7 @@ const map=createMap($('map'),()=>state,(id,unit,regiments,ships)=>{
 $('mapOnly').onclick=()=>document.body.classList.toggle('map-only');
 function home(){map.focus(nation().capital);selected=nation().capital;map.select(selected);renderSelection();}
 let battleView=null;
-function syncCampaignBattle(){if(multiplayer?.active)return;
+function syncCampaignBattle(){if(!campaignEntered||multiplayer?.active)return;
  if(battleView)return;
  if(!state.activeLandBattle&&!state.pendingLandAttacks?.length){$('campaignBattle').hidden=true;$('app').inert=false;return;}
  closePanel();$('campaignBattle').hidden=false;$('app').inert=true;
@@ -151,6 +152,7 @@ function syncCampaignBattle(){if(multiplayer?.active)return;
  }catch(error){$('campaignBattleError').textContent=error.message;}
 }
 function completeCampaignBattle(){
+ if(!campaignEntered)return;
  try{const next=finishLandBattle(state);battleView?.destroy();battleView=null;state=next;persist();render();}
  catch(error){$('campaignBattleError').textContent=error.message;}
 }
@@ -416,14 +418,13 @@ function renderPanel(){
   $('panelTitle').textContent='Before ending your turn';
   html=endTurnWarnings(state).map(w=>w.kind==='capital'?`<section class="turn-danger"><h3>Enemy troops border your capital</h3><p>${w.nations.map(id=>esc(countryName(state,id))).join(', ')} ${w.nations.length===1?'is':'are'} at war with you and ${w.nations.length===1?'has':'have'} troops in a neighbouring province.</p>${button('Review capital','focusTile',{id:n.capital})}</section>`:`<section class="turn-danger"><h3>Food will run out</h3><p>You can transport more food home. Adjust your shipping before ending the turn.</p>${button('Adjust transport','panel',{name:'transport'})}</section>`).join('')+`<div class="actions">${button('Return to map','cancelEndTurn')}${button('End turn anyway','resolve')}</div>`;
  }else if(currentPanel==='menu'){
-  html='<p class="notice">Single-player development build. Some original-game systems remain unfinished.</p><p>Your campaign is saved on this device. Export a backup before uninstalling, clearing app data or moving to another device. Windows game saves cannot be imported.</p>'+button('Export save','export')+'<h3>Import rebuild save</h3><input type="file" id="importSave" accept="application/json,.json"><h3>New development campaign</h3>'+button('New England campaign','newGame')+'<p>Export your current game before starting again.</p>';
+  html=button('Main menu','mainMenu')+'<p>Your campaign saves automatically on this device. Export a copy before moving to another device or clearing app data.</p>'+button('Export save','export')+'<p>New campaigns and imported saves are available from the main menu.</p>';
  }
  if(currentPanel==='menu'){if(multiplayer?.active)html=button('Multiplayer room','multiplayer');else html=button('Multiplayer · play together','multiplayer')+html;}
  $('panelBody').dataset.view=currentPanel;
  disposeDiplomacyViewport();
  $('panelBody').innerHTML=html;
  disposeDiplomacyViewport=currentPanel==='diplomacy'?mountDiplomacyViewport($('panelBody'),diplomacyViewport):()=>{};
- const input=$('importSave');if(input)input.onchange=async()=>{try{if(input.files[0]){const next=loadGame(await input.files[0].text());state=next;persist();closePanel();home();render();}}catch(e){toast(e.message);}};
 }
 // A touch opens the picker on pointerup. Its following compatibility click
 // must not toggle a ship in the newly opened dialog under the same finger.
@@ -431,6 +432,7 @@ let pointerStartedOnMap=false;
 document.addEventListener('pointerdown',e=>{pointerStartedOnMap=e.target===$('map');},true);
 document.addEventListener('click',e=>{if(pointerStartedOnMap&&e.detail>0){pointerStartedOnMap=false;return;}const b=e.target.closest('[data-action]');if(!b)return;const a=JSON.parse(b.dataset.args??'{}');try{
  switch(b.dataset.action){
+ case 'mainMenu':returnToTitle();break;
  case 'multiplayer':closePanel();multiplayer.open();break;
  case 'dismissOrder':lastMapOrder=null;orderReceipt();break;
  case 'viewLastOrder':{if(!lastMapOrder)break;const a=lastMapOrder.action;if(a.type==='army'){const p=state.provinces.find(p=>p.id===a.province);if(p)map.focus(p.town);inspectArmyOrder(a.units);}else if(a.type==='civilian'){civilian=a.unit;armyPlanning=false;armyOrderSelected=false;fleetPlanning=false;const u=state.civilians.find(u=>u.id===a.unit);selected=u.tile;map.focus(selected);map.select(selected);closePanel();renderSelection();}else{civilian=null;armySelection=[];armyPlanning=false;armyOrderSelected=false;fleetPlanning=true;fleetGroup=[...a.ships];fleetSelection=[...a.ships];renderSelection();openPanel('fleet');}break;}
@@ -516,7 +518,6 @@ document.addEventListener('click',e=>{if(pointerStartedOnMap&&e.detail>0){pointe
  case 'resolve':advanceCampaignTurn();break;
  case 'finishTurn':state=resolveTurn(state);persist();currentPanel='reports';render();break;
  case 'export':exportFile(saveGame(state),`${nation().name}-${state.year}.json`);break;
- case 'newGame':if(confirm('Start a new development campaign? Export first to retain this save.')){state=createGame({transportModel:'ports'});civilian=null;persist();closePanel();home();render();}break;
  }
 }catch(err){toast(err.message);}});
 document.addEventListener('change',e=>{if(e.target.matches('[data-cargo]'))try{issue({type:'transport',good:e.target.dataset.cargo,quantity:Number(e.target.value)});}catch(error){toast(error.message);renderPanel();}});
@@ -524,25 +525,51 @@ document.querySelectorAll('[data-panel]').forEach(b=>b.onclick=()=>openPanel(b.d
 
 $('menu').onclick=()=>openPanel('menu');$('closePanel').onclick=closePanel;$('panel').addEventListener('cancel',e=>{if(state.market){e.preventDefault();return;}currentPanel=null;});
 $('home').onclick=home;$('strategic').onclick=()=>map.fit();$('nationView').onclick=()=>map.fitNation();$('zoomIn').onclick=()=>map.zoom(1.25);$('zoomOut').onclick=()=>map.zoom(.8);$('endTurn').onclick=requestCampaignTurn;
+function resetSelection(){civilian=null;armySelection=[];fleetSelection=[];armyPlanning=false;fleetPlanning=false;armyOrderSelected=false;lastMapOrder=null;}
+function showTitle(){
+ campaignEntered=false;battleView?.destroy();battleView=null;$('campaignBattle').hidden=true;
+ currentPanel=null;$('panel').close();$('app').inert=false;document.body.classList.remove('map-only');mainMenu.open();
+}
+function returnToTitle(){if(multiplayer?.active){multiplayer.open();return;}if(campaignEntered&&!persist())return;showTitle();}
+function enterSoloCampaign(){
+ if(!soloAvailable)throw Error('Start a new campaign or load a save first.');
+ campaignEntered=true;mainMenu.close();home();render();selectNextAvailable(false);
+ if(state.pendingDiplomacy)openPanel('diplomacy');else if(state.market)openPanel('trade');
+}
+function replaceSoloCampaign(next){
+ if(storedCampaign.failure)throw Error('Recover your saved campaign before replacing it.');
+ const encoded=saveGame(next),raw=storage.getItem(SAVE);
+ if(raw!==null){let backup=SAVE+'-backup-'+Date.now();while(storage.getItem(backup)!==null)backup+='-copy';storage.setItem(backup,raw);}
+ // Commit only after the previous campaign is safely preserved. A failed
+ // backup or write leaves the selected campaign and the title screen intact.
+ storage.setItem(SAVE,encoded);state=next;soloAvailable=true;resetSelection();enterSoloCampaign();
+}
+mainMenu=createMainMenu({
+ context:()=>({saved:soloAvailable,nation:nation().name,year:state.year,room:!!localStorage.getItem('imperial-ambitions-online-v1')}),
+ onContinue:enterSoloCampaign,
+ onNew:player=>replaceSoloCampaign(createGame({player,transportModel:'ports'})),
+ onImport:async file=>{if(file.size>MAX_SAVE_BYTES)throw Error('Save file is too large.');replaceSoloCampaign(loadGame(await file.text()));},
+ onMultiplayer:()=>multiplayer.open()
+});
+// Native Back returns from a title submenu without dismissing the title itself.
+window.handleTitleBack=()=>!document.querySelector('.multiplayer-screen[open],#saveRecovery[open]')&&mainMenu.back();
 multiplayer=createMultiplayer({
  onView:(v,{first,turnChanged})=>{
-  if(first)soloState=state;
   if(!v.game)return;
+  if(first){soloState=state;battleView?.destroy();battleView=null;$('campaignBattle').hidden=true;}
+  campaignEntered=true;mainMenu.close();
   state=v.game;
   if(first||turnChanged){civilian=null;armySelection=[];fleetSelection=[];armyPlanning=false;fleetPlanning=false;lastMapOrder=null;}
   if(v.phase!=='planning'||v.players.find(p=>p.nation===v.nation).ready){currentPanel=null;$('panel').close();}
   render();if(first){home();selectNextAvailable(false);}
   if(turnChanged&&v.phase==='planning'){selectNextAvailable(false);openPanel('reports');}
  },
- onLeave:()=>{state=soloState??storedCampaign.state??createGame({transportModel:'ports'});soloState=null;civilian=null;armySelection=[];fleetSelection=[];armyPlanning=false;fleetPlanning=false;currentPanel=null;$('panel').close();home();render();},
+ onLeave:()=>{if(soloState)state=soloState;soloState=null;resetSelection();showTitle();home();render();},
  onBusy:value=>{$('app').inert=value;$('panel').inert=value;},
  onOrder:action=>{lastMapOrder={action:structuredClone(action),turn:state.turn};render();if(['civilian','army','fleet'].includes(action.type)&&!['wake','rename','cancel'].includes(action.job))selectNextAvailable();},
  error:toast
 });
 home();render();selectNextAvailable(false);
-multiplayer.resume();
-if(state.pendingDiplomacy)openPanel('diplomacy');
-else if(state.market)openPanel('trade');
 if(storedCampaign.failure)mountSaveRecovery({failure:storedCampaign.failure,storage,key:SAVE,load:loadGame,serialize:saveGame,create:()=>createGame({transportModel:'ports'}),exportFile});
 if('serviceWorker'in navigator&&!new URLSearchParams(location.search).has('native'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 
@@ -554,6 +581,7 @@ document.addEventListener('keydown',e=>{const target=e.target.closest('[data-act
 await Promise.all([map.ready,document.fonts.ready]);
 map.draw();
 await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+if(!storedCampaign.failure)showTitle();
 window.dispatchEvent(new Event('game-ready'));
 
 document.addEventListener('input',e=>{if(e.target.id==='researchSearch'){const position=e.target.selectionStart;researchQuery=e.target.value;renderPanel();const input=$('researchSearch');input.focus();input.setSelectionRange(position,position);}});

@@ -1,0 +1,32 @@
+html[data-loading] #mainMenu{visibility:hidden}
+#mainMenu{position:fixed;inset:0;width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:max(28px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));box-sizing:border-box;overflow:auto;border:6px ridge #b8924f;border-radius:0;color:#f3dcab;background:#092b3d url('assets/royal-brocade.png') center/440px;font:17px/1.5 Georgia,serif}
+#mainMenu::backdrop{background:#092b3d}
+#mainMenu .title-shell{min-height:100%;max-width:1100px;margin:auto;display:grid;grid-template-columns:1.2fr 1fr;align-items:center;gap:40px 72px}
+#mainMenu .title-brand{display:block;border:0;box-shadow:none;background:none;height:auto;padding:0;text-align:center;color:#eed6a0}
+#mainMenu .title-ornament{font-size:68px;line-height:1;color:#d7ad61}
+#mainMenu .title-edition{font-variant:small-caps;font-size:17px;margin:18px 0}
+#mainMenu h1{font:700 clamp(48px,5.5vw,78px)/.95 Georgia,serif;color:#ffe4a5;margin:18px 0 28px;text-shadow:0 2px #422910;letter-spacing:-2px}
+#mainMenu .title-rule{height:5px;width:130px;border-block:1px solid #bf9651;margin:0 auto}
+#mainMenu .title-intro{font-size:19px;line-height:1.7;margin:24px 0;color:#e0d2b6}
+#mainMenu .title-standards{display:flex;gap:12px;justify-content:center;margin:28px 0 0}
+#mainMenu .nation-emblem{width:34px;height:40px;flex-shrink:0}
+#mainMenu .title-paper{background:#efddb6 url('assets/royal-vellum.png') center/cover;color:#3d2c18;border:5px ridge #c9a05c;padding:28px;box-shadow:0 8px 28px #0005;min-width:0}
+#mainMenu h2{font:700 25px Georgia,serif;margin:0 0 22px;padding-bottom:14px;border-bottom:3px double #ac8648;color:#3d2c18;text-align:center}
+#mainMenu .title-paper>button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;min-height:66px;margin:12px 0;padding:12px 14px;background:#10394a;color:#ffe8b2;border:3px ridge #cca362;border-radius:0;font:700 20px Georgia,serif;box-shadow:inset 0 0 0 1px #041c29;cursor:pointer}
+#mainMenu button small{font:15px/1.4 Georgia,serif;color:#e5d2ae}
+#mainMenu button:disabled{background:#666a60;border-color:#a1977b;color:#e7dfcb;opacity:.7;cursor:default}
+#mainMenu button:disabled small{color:inherit}
+#mainMenu button:not(:disabled):hover{background:#225266}
+#mainMenu button:focus-visible,#mainMenu input:focus-visible{outline:3px solid #fff5cb;outline-offset:3px;box-shadow:0 0 0 6px #61431f}
+#mainMenu .title-save-note{font-size:15px;line-height:1.5;margin:18px 0 0;text-align:center;color:#59452d}
+#mainMenu .title-error{font-size:16px;color:#8d241b;margin:12px 0 0}
+#mainMenu .title-error:empty{display:none}
+#mainMenu .title-nations{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:22px 0}
+#mainMenu .title-nations button{display:flex;align-items:center;gap:9px;min-height:62px;padding:8px;background:#e5d1a5;border:2px solid #9a763e;color:#342716;box-shadow:none;font:17px Georgia,serif}
+#mainMenu .title-nations button[aria-pressed=true]{background:#10394a;border-color:#61431f;color:#ffe8b2;box-shadow:inset 0 0 0 2px #d9b46c}
+#mainMenu .title-import{display:block;font-weight:bold;margin:24px 0}
+#mainMenu input[type=file]{display:block;box-sizing:border-box;width:100%;margin-top:12px;padding:10px 0;font-size:16px;color:#3d2c18}
+#mainMenu input::file-selector-button{padding:12px;margin-right:8px;background:#10394a;border:2px solid #a47d42;color:#ffe8b2;font:16px Georgia,serif}
+#mainMenu .title-footer{grid-column:1/-1;text-align:center;color:#c5b898;font-size:14px;align-self:end;border-top:1px solid #8d7147;padding-top:14px}
+@media(max-width:720px){#mainMenu{padding:22px 16px;border-width:4px}#mainMenu .title-shell{grid-template-columns:1fr;gap:22px;max-width:450px}#mainMenu .title-brand{padding-top:3px}#mainMenu .title-ornament{font-size:36px}#mainMenu .title-edition{font-size:14px;margin:8px 0}#mainMenu h1{font-size:48px;margin:12px 0 20px}#mainMenu .title-intro,#mainMenu .title-standards{display:none}#mainMenu .title-paper{padding:20px}#mainMenu .title-paper>button{min-height:62px;font-size:19px}#mainMenu .title-footer{font-size:13px}}
+@media(max-height:560px) and (min-width:721px){#mainMenu .title-ornament,#mainMenu .title-standards{display:none}#mainMenu h1{font-size:54px}#mainMenu .title-intro{font-size:17px}#mainMenu .title-shell{gap:18px 48px}#mainMenu .title-paper{padding:16px 22px}}

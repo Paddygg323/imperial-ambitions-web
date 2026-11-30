@@ -7,8 +7,8 @@
   typeof HTMLDialogElement.prototype.showModal === 'function' && window.CSS && CSS.supports('selector(:has(*))');
  var ready = false, failed = false;
  var box = document.createElement('section'); box.id = 'startupStatus';box.setAttribute('role','status');
- var title = document.createElement('h1');title.textContent = 'Preparing your campaign';box.appendChild(title);
- var message = document.createElement('p');message.textContent = 'Opening the atlas and loading your saved orders…';box.appendChild(message);
+ var title = document.createElement('h1');title.textContent = 'Opening Imperial Ambitions';box.appendChild(title);
+ var message = document.createElement('p');message.textContent = 'Preparing the atlas and campaign menus…';box.appendChild(message);
  var retry = document.createElement('button');retry.textContent = 'Try again';retry.hidden = true;retry.onclick = function () {location.reload();};box.appendChild(retry);
  document.body.appendChild(box);
  function fail(text) {if (ready) return;failed = true;title.textContent = 'The game could not open';message.textContent = text + ' Your saved campaign has not been replaced.';retry.hidden = false;box.setAttribute('role','alert');}

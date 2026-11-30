@@ -49,7 +49,7 @@ export function createMultiplayer({onView,onLeave,onBusy,onOrder,error:showError
    else next=await fetchRoom();
    apply(next);
    if(credentials.pending){const confirmed=await fetchRoom('POST','',credentials.pending);delete credentials.pending;save();apply(confirmed);}
-  }catch(e){if(e.rejected&&credentials.pending){delete credentials.pending;save();}fail(e);}
+  }catch(e){if(e.rejected&&credentials.pending){delete credentials.pending;save();}if(!view)lobbyOpen=true;fail(e);}
   finally{setBusy(false);paint();schedule();}
  }
  function schedule(){clearTimeout(timer);if(credentials&&view)timer=setTimeout(poll,1800);}
@@ -83,7 +83,7 @@ export function createMultiplayer({onView,onLeave,onBusy,onOrder,error:showError
   const header=`<header><p>Imperial Ambitions</p><h1>${view?captions[view.phase]:'Play together'}</h1>${view?`<p class="multiplayer-code">Room <strong>${view.code}</strong></p>`:''}</header>`;
   let body='';
   if(!view){
-   body=`<p>2–6 players. Plan together, then resolve diplomacy, battles and trade. Unclaimed nations are controlled by the computer.</p><p class="multiplayer-privacy">Online rooms store your chosen name, nation and orders on the server. Your solo campaign stays on this device.</p><form id="onlineForm"><label>Your name<input name="name" maxlength="24" required autocomplete="nickname"></label><label>Your nation<select name="nation">${NATIONS.map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select></label><label>Room code (to join)<input name="code" maxlength="10" autocapitalize="characters" autocomplete="off" spellcheck="false"></label><div class="multiplayer-actions">${button('Create a room','create')}${button('Join room','join')}</div></form>${credentials?button('Rejoin saved room','rejoin'):''}${button('Back to solo game','close')}`;
+   body=`<p>2–6 players. Plan together, then resolve diplomacy, battles and trade. Unclaimed nations are controlled by the computer.</p><p class="multiplayer-privacy">Online rooms store your chosen name, nation and orders on the server. Your solo campaign stays on this device.</p><form id="onlineForm"><label>Your name<input name="name" maxlength="24" required autocomplete="nickname"></label><label>Your nation<select name="nation">${NATIONS.map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select></label><label>Room code (to join)<input name="code" maxlength="10" autocapitalize="characters" autocomplete="off" spellcheck="false"></label><div class="multiplayer-actions">${button('Create a room','create')}${button('Join room','join')}</div></form>${credentials?button('Rejoin saved room','rejoin'):''}${button('Back','close')}`;
   }else{
    body=statusList();
    if(!online||credentials.pending)body+=`<p role="status">${esc(error||'Confirming your last saved order…')}</p>${button('Reconnect','reconnect')}`;
