@@ -1,0 +1,23 @@
+dialog.attack-confirmation {
+ width:min(490px,calc(100vw - 32px));height:fit-content;max-height:calc(100dvh - 32px);
+ padding:28px 28px 22px;border:3px solid #b18b45;border-radius:2px;
+ color:#342b1e;background:#ecdbb7 url('assets/royal-vellum.png') center/640px;
+ box-shadow:0 0 0 2px #2e261b,0 0 0 5px #d5b575,0 14px 50px #081b28aa;
+ text-align:center;overflow-y:auto;
+}
+.attack-confirmation::backdrop {background:#071c2c99}
+.attack-confirmation h2 {margin:0;font:20px/1.4 Georgia,serif;color:#392d1e}
+.attack-confirmation h2 span {display:block;font-weight:normal}
+.attack-confirmation h2 strong {display:block;margin-top:8px;font-size:29px;overflow-wrap:anywhere}
+.attack-confirmation-actions {display:flex;justify-content:center;gap:36px;margin-top:24px}
+.attack-confirmation-actions button {
+ display:flex;flex-direction:column;align-items:center;gap:6px;min-width:84px;min-height:86px;
+ padding:8px 14px;background:#173c4b;border:1px solid #c5a261;border-radius:3px;
+ box-shadow:inset 0 0 0 2px #112c37;font:15px/1.2 Georgia,serif;color:#f7edce;
+}
+.attack-confirmation-actions svg {width:36px;height:36px;fill:none;stroke:currentColor;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
+.attack-confirmation [data-attack-confirm=no] svg {color:#f2aaa0}
+.attack-confirmation [data-attack-confirm=yes] svg {color:#bad9a0}
+.attack-confirmation-actions button:hover {background:#245263;filter:none}
+.attack-confirmation-actions button:focus-visible {outline:3px solid #8b5724;outline-offset:4px}
+@media(max-height:450px){dialog.attack-confirmation{padding:15px 22px}.attack-confirmation-actions{margin-top:14px}.attack-confirmation h2 strong{font-size:25px}}

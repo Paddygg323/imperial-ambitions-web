@@ -1,4 +1,5 @@
 import {nationEmblem} from './heraldry.mjs';
+import {createAttackConfirmation} from './attack-confirmation.mjs';
 import {endTurnWarnings} from './end-turn-warning.mjs';
 import {researchScreen} from './research-screen.mjs';
 import {diplomacyScreen,diplomaticChoice} from './diplomacy-screen.mjs';
@@ -39,7 +40,7 @@ import {canDeployCivilian} from './civilian-access.mjs';
 import {victoryTotals} from './victory.mjs';
 import {tradeRelation} from './trade-relations.mjs';
 import {TRADE_POLICIES,atWar,diplomaticCountries,officeCost} from './diplomacy.mjs';
-import {landAttackChoices} from './land-attack.mjs';
+import {landAttackChoices,planLandAttack} from './land-attack.mjs';
 import {startLandBattle,finishLandBattle} from './campaign-battle.mjs';
 import {mountBattle} from './battle-view.mjs';
 import {createGame,command,beginTurn,resolveTurn,transport,labour,productionBudget,population,saveGame,loadGame} from './engine.mjs';
@@ -60,6 +61,14 @@ function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTi
 function persist(){if(storedCampaign.failure)return false;try{storage.setItem(SAVE,saveGame(state));return true;}catch(e){toast('Save failed: '+e.message);return false;}}
 function exportFile(json,name){if(window.AndroidGame?.exportSave){window.AndroidGame.exportSave(json,name);return;}const url=URL.createObjectURL(new Blob([json],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 let lastMapOrder=null;
+const attackConfirmation=createAttackConfirmation();
+function requestArmyAttack(units,province){
+ planLandAttack(state,state.player,units,province);
+ const action={type:'army',units:[...units],job:'attack',province};
+ attackConfirmation.request({target:state.provinces.find(p=>p.id===province).name,onCancel:()=>map.select(selected),onConfirm:()=>{
+  try{issue(action);armyPlanning=false;renderSelection();}catch(error){toast(error.message);}
+ }});
+}
 function orderReceipt(){
  const box=$('orderReceipt');if(!lastMapOrder||lastMapOrder.turn!==state.turn||state.market||state.turnPhase){box.hidden=true;return;}
  const a=lastMapOrder.action,units=a.type==='army'?state.armies.filter(u=>a.units.includes(u.id)):a.type==='fleet'?state.ships.filter(u=>a.ships.includes(u.id)):state.civilians.filter(u=>u.id===a.unit);
@@ -102,7 +111,7 @@ const map=createMap($('map'),()=>state,(id,unit,regiments,ships)=>{
   if(regiments){civilian=null;fleetPlanning=false;armyOrderSelected=false;const ready=regiments.filter(id=>!state.armies.find(u=>u.id===id)?.order);if(!ready.length){inspectArmyOrder(regiments);return;}armySelection=ready;armyPlanning=true;selected=id;closePanel();renderSelection();map.draw();return;}
   if(ships){armyPlanning=false;armyOrderSelected=false;fleetGroup=[...ships];fleetSelection=[...ships];civilian=null;openPanel('fleet');return;}
   if(unit){armyPlanning=false;armyOrderSelected=false;fleetPlanning=false;civilian=unit;selected=id;renderSelection();return;}
-  if(armyPlanning){const t=state.tiles.find(t=>t.id===id);if(!t)return;const p=state.provinces.find(p=>p.id===t.province);issue({type:'army',units:armySelection,job:militaryController(state,p)===state.player?'deploy':'attack',province:p.id});armyPlanning=false;renderSelection();return;}
+  if(armyPlanning){const t=state.tiles.find(t=>t.id===id);if(!t)return;const p=state.provinces.find(p=>p.id===t.province);if(militaryController(state,p)!==state.player){requestArmyAttack(armySelection,p.id);return;}issue({type:'army',units:armySelection,job:'deploy',province:p.id});armyPlanning=false;renderSelection();return;}
   if(fleetPlanning){const target=fleetMapTarget(state,fleetSelection,id);if(!target){pickFleetDestination(state.seas?.cellZones[id]);return;}if(!target.valid){toast(target.label);return;}if(target.action.job==='sail'){pickFleetDestination(target.action.zone);return;}issue(target.action);fleetPlanning=false;renderSelection();toast(target.label);return;}
   selected=id;if(civilian){const order=civilianMapOrder(state,civilian,id);if(order){issue(order);return;}}renderSelection();
  }catch(error){toast(error.message);}
@@ -119,7 +128,7 @@ function syncCampaignBattle(){
   if(!state.activeLandBattle){$('campaignBattle').hidden=true;$('app').inert=false;render();return;}
   const b=state.activeLandBattle.battle,automated=![b.attacker,b.defender].includes(state.player);
   $('campaignBattleError').textContent='';$('continueCampaign').hidden=b.phase!=='finished';
-  battleView=mountBattle($('battleSurface'),{battle:b,player:automated?b.attacker:state.player,automated,nationColors:Object.fromEntries(Object.entries({...state.minors,...state.nations}).map(([id,n])=>[id,n.color])),
+  battleView=mountBattle($('battleSurface'),{battle:b,player:automated?b.attacker:state.player,automated,nativeOwners:Object.values(state.minors??{}).filter(n=>state.provinces.some(p=>p.town===n.capital&&!p.old)).map(n=>n.id),nationColors:Object.fromEntries(Object.entries({...state.minors,...state.nations}).map(([id,n])=>[id,n.color])),
    onChange:battle=>{state.activeLandBattle.battle=battle;$('battleSaveStatus').textContent=persist()?'Progress saved automatically':'Save failed — keep this window open';},
    onFinish:()=>{if(automated)setTimeout(completeCampaignBattle,0);else $('continueCampaign').hidden=false;}
   });
@@ -453,7 +462,7 @@ document.addEventListener('click',e=>{if(pointerStartedOnMap&&e.detail>0){pointe
  case 'declareWar':issue({type:'declareWar',...a});break;
  case 'tradePolicy':issue({type:'tradePolicy',...a});break;
  case 'diplomaticOffice':issue({type:'diplomaticOffice',...a});break;
- case 'attackArmy':issue({type:'army',units:armySelection,job:'attack',province:$('attackDestination').value});break;
+ case 'attackArmy':requestArmyAttack(armySelection,$('attackDestination').value);break;
  case 'armyOrder':issue({type:'army',units:armySelection,...a});break;
  case 'shipDefend':issue({type:'fleet',ships:[a.id],job:state.ships.find(s=>s.id===a.id).sleep?'wake':'defend'});break;
  case 'cancelSailing':issue({type:'fleet',ships:[a.id],job:'cancel'});break;

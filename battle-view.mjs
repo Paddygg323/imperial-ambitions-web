@@ -1,5 +1,6 @@
 import {battleVisualEvent,playBattleEffect,healthBand} from './battle-effects.mjs';
-import {militaryPortrait,battleFormation} from './military-art.mjs';
+import {createAttackConfirmation} from './attack-confirmation.mjs';
+import {militaryPortrait,battleFormation,militaryName} from './military-art.mjs';
 import {battleTerrainArt,battleWallArt,battleFortConnections} from './battle-art.mjs';
 import {ARMY,NATIONS,nameOf} from './rules.mjs';
 import {battleCommand,openFieldPaths,canTargetRegiment,canBombardWall,battleSideCanAct,regimentCanAct} from './battle.mjs';
@@ -11,14 +12,20 @@ import {battleResult} from './battle-result.mjs';
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 // Campaign-independent component. Caller owns persistence and outcome handling.
-export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},automated=false,nationColors={}}){
+export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},automated=false,nationColors={},nativeOwners=[]}){
  let state=structuredClone(battle),selected=null,size=80,timer=null,disposed=false,finished=false,error='',terrainVisible=false,playing=false,effects=null;
  const side=[state.attacker,state.defender].indexOf(player);
  if(side<0)throw Error('Player is not part of the battle');
  const enemy=side===0?state.defender:state.attacker;
+ const unitName=unit=>militaryName(unit.type,nativeOwners.includes(unit.owner));
+ const attackConfirmation=createAttackConfirmation();
  selected=state.units.find(u=>u.side===side&&!u.emplaced&&u.tile!==null&&u.hp>0)?.id??null;
  root.classList.add('battle-view');
- const editable=()=>!playing&&!automated&&(state.phase==='deployment'?!state.ready[side]:state.phase==='combat'&&state.activeSide===side&&!state.retreating?.[side]);
+ const editable=()=>!playing&&!attackConfirmation.isOpen()&&!automated&&(state.phase==='deployment'?!state.ready[side]:state.phase==='combat'&&state.activeSide===side&&!state.retreating?.[side]);
+ function requestAttack(action,target){
+  clearTimeout(timer);
+  attackConfirmation.request({target,onConfirm:()=>dispatch(action),onCancel:schedule});
+ }
  function dispatch(action,nation=player){
   if(disposed||playing)return;
   const previous=state;let visual=null;
@@ -28,7 +35,7 @@ export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},
   catch(e){error=e.message;}
   if(visual?.length&&!document.hidden){
    playing=true;effects=new AbortController();render(previous);
-   playBattleEffect(root,visual,{signal:effects.signal}).catch(e=>{error='Animation skipped; battle progress is saved.';console.error(e);}).finally(()=>{
+   playBattleEffect(root,visual,{signal:effects.signal,nativeOwners}).catch(e=>{error='Animation skipped; battle progress is saved.';console.error(e);}).finally(()=>{
     playing=false;effects=null;if(disposed)return;render();schedule();
    });
   }else{render();schedule();}
@@ -39,7 +46,7 @@ export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},
   viewport.scrollTo({left:x-viewport.clientWidth/2+size/2,top:y-viewport.clientHeight/2+size/2});
  }
  function schedule(){
-  clearTimeout(timer);if(disposed||playing||state.phase==='finished')return;
+  clearTimeout(timer);if(disposed||playing||attackConfirmation.isOpen()||state.phase==='finished')return;
   if(state.phase==='combat'&&!battleSideCanAct(state)){
    const active=state.activeSide===0?state.attacker:state.defender;
    timer=setTimeout(()=>dispatch({type:'endTurn'},active),80);return;
@@ -69,15 +76,15 @@ export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},
    const fortLabel=wall?`${health?gate?'Defender gate':'Fort wall':'Breached wall'}, section health ${health}`:'';
    const terrain=state.cells[tile].terrain,cost=tacticalStepCost(unit??{type:'pikeman'},terrain);
    const terrainLabel=`${terrain===4?'Impassable':`Move ${cost/10}`}${[1,2].includes(terrain)?', cover for light infantry':''}`;
-   const label=occupant?`${nameOf(occupant.owner)} ${nameOf(occupant.type)}, health ${occupant.hp}, morale ${occupant.effective}`:`${fortLabel||'Ground'}${bombard?', bombard here':''}${deploy.has(tile)?', deploy here':reachable.has(tile)?', reachable':''}`;
-   tiles+=`<button class="battle-tile terrain-${terrain} ${occupant?(isOwn?'friendly':'hostile'):''} ${occupant?.done?'spent':''} ${occupant?.state===1?'broken':''} ${selected===occupant?.id?'selected':''} ${deploy.has(tile)||reachable.has(tile)?'reachable':''} ${canAttack||bombard?'target':''} ${wall?(health?'wall':'breach'):''}" data-tile="${tile}" aria-label="${escape(label+', '+terrainLabel)}" style="left:${x*size+(y%2)*size/2}px;top:${y*size*.86}px;width:${size}px;height:${size}px;--ground-tone:${(tile*17%7)/100};--nation-color:${safeColor};--facing:${occupant?.side===1?-1:1}"><svg class="battle-cell" viewBox="0 0 100 116" aria-hidden="true"><path d="M50 1 99 29 99 87 50 115 1 87 1 29Z"/></svg>${wall?battleWallArt({health,gate,level:state.fortification.level,tower:[1,13].includes(y)}):battleTerrainArt(terrain,tile)}${occupant?`${battleFormation(occupant.type)}<span class="battle-pennant" aria-hidden="true"></span><span class="unit-caption">${escape(abbreviation(occupant.type))}</span><i class="battle-health ${healthBand(occupant.hp)}" style="--health:${occupant.hp}%" aria-hidden="true"></i>`:wall?`<span class="wall-label">${health?gate?'Gate':'Wall':'Breach'}</span><small>${health}</small>`:terrain===4?'×':terrain?`<small>${cost/10}${[1,2].includes(terrain)?' C':''}</small>`:''}</button>`;
+   const label=occupant?`${nameOf(occupant.owner)} ${unitName(occupant)}, health ${occupant.hp}, morale ${occupant.effective}`:`${fortLabel||'Ground'}${bombard?', bombard here':''}${deploy.has(tile)?', deploy here':reachable.has(tile)?', reachable':''}`;
+   tiles+=`<button class="battle-tile terrain-${terrain} ${occupant?(isOwn?'friendly':'hostile'):''} ${occupant?.done?'spent':''} ${occupant?.state===1?'broken':''} ${selected===occupant?.id?'selected':''} ${deploy.has(tile)||reachable.has(tile)?'reachable':''} ${canAttack||bombard?'target':''} ${wall?(health?'wall':'breach'):''}" data-tile="${tile}" aria-label="${escape(label+', '+terrainLabel)}" style="left:${x*size+(y%2)*size/2}px;top:${y*size*.86}px;width:${size}px;height:${size}px;--ground-tone:${(tile*17%7)/100};--nation-color:${safeColor};--facing:${occupant?.side===1?-1:1}"><svg class="battle-cell" viewBox="0 0 100 116" aria-hidden="true"><path d="M50 1 99 29 99 87 50 115 1 87 1 29Z"/></svg>${wall?battleWallArt({health,gate,level:state.fortification.level,tower:[1,13].includes(y)}):battleTerrainArt(terrain,tile)}${occupant?`${battleFormation(occupant.type,nativeOwners.includes(occupant.owner))}<span class="battle-pennant" aria-hidden="true"></span><span class="unit-caption">${escape(unitName(occupant).split(' ').map(s=>s.slice(0,2)).join('').slice(0,4))}</span><i class="battle-health ${healthBand(occupant.hp)}" style="--health:${occupant.hp}%" aria-hidden="true"></i>`:wall?`<span class="wall-label">${health?gate?'Gate':'Wall':'Breach'}</span><small>${health}</small>`:terrain===4?'×':terrain?`<small>${cost/10}${[1,2].includes(terrain)?' C':''}</small>`:''}</button>`;
   }
   root.innerHTML=`<header><strong>${escape(title)}</strong><span>${escape(nameOf(player))} · ${own.filter(u=>u.tile!==null&&!u.emplaced).length} deployed / ${state.limits[side]}</span></header>
    ${result?`<section class="battle-result" aria-label="Battle result">${state.outcomeReason==='timeLimit'?'<p>Time has run out. The defender holds the province.</p>':''}${Object.entries(result.armies).map(([nation,army])=>`<p>${escape(nameOf(nation))}: ${army.survivors.length} surviving, ${army.losses.length} lost</p>`).join('')}${result.fortBefore?`<p>Fort: level ${result.fortBefore} to ${result.fortAfter}${result.fortReduced?' (reduced)':' (unchanged)'}</p>`:''}</section>`:''}
    <div class="battle-tools"><button data-do="overview">Overview</button><button data-do="focus">Selected</button><button data-do="zoom">${size<48?'Local view':'Zoom out'}</button><button data-do="terrain" aria-pressed="${terrainVisible}">Terrain</button>${playing?'<button data-do="skip">Skip animation</button>':''}</div><span class="battle-announcement" role="status" aria-live="polite"></span>
    <div class="battle-viewport" aria-label="Battlefield; drag to pan"><div class="battle-board ${size<48?'overview':'local'} ${terrainVisible?'show-terrain':''}" style="width:${(state.activeWidth+.5)*size}px;height:${state.height*size*.86+size}px">${battleFortConnections(state,size)}${tiles}</div></div>
-   <div class="battle-command"><div class="battle-detail" aria-live="polite">${unit?`<strong>${escape(nameOf(unit.type))} · ${escape(nameOf(unit.owner))}</strong><div class="battle-condition"><span>Health <b>${unit.hp}</b><i class="battle-health ${healthBand(unit.hp)}" style="--health:${unit.hp}%"></i></span><span>Morale <b>${unit.effective}</b><i style="--value:${unit.effective}%"></i></span></div><p>${unit.state===1?'Broken':unit.escaped?'Escaped':unit.surrendered?'Surrendered':unit.state===3?'Destroyed':unit.tile===null?'Reserve':unit.done?'Done':`Move ${unit.moveLeft??ARMY[unit.type].move} · ${unit.fireReady?'Shot ready':'Fired'}`}</p><p>Ranged ${ARMY[unit.type].firepower} · Melee ${ARMY[unit.type].melee} · Range ${regimentRange(unit)}${unit.emplaced?' · Emplaced (immobile)':''}</p>`:'Select a regiment below, then tap a highlighted tile.'}</div>
-   <div class="battle-roster" aria-label="Your regiments">${own.map(u=>`<button data-unit="${escape(u.id)}" aria-pressed="${u.id===selected}">${militaryPortrait(u.type)}${escape(nameOf(u.type))}<small>${u.surrendered?'Surrendered':u.escaped?'Escaped':u.state===3?'Lost':u.tile===null?'Reserve':u.state===1?'Broken':u.done?'Done':u.hp+' health'}</small></button>`).join('')}</div>
+   <div class="battle-command"><div class="battle-detail" aria-live="polite">${unit?`<strong>${escape(unitName(unit))} · ${escape(nameOf(unit.owner))}</strong><div class="battle-condition"><span>Health <b>${unit.hp}</b><i class="battle-health ${healthBand(unit.hp)}" style="--health:${unit.hp}%"></i></span><span>Morale <b>${unit.effective}</b><i style="--value:${unit.effective}%"></i></span></div><p>${unit.state===1?'Broken':unit.escaped?'Escaped':unit.surrendered?'Surrendered':unit.state===3?'Destroyed':unit.tile===null?'Reserve':unit.done?'Done':`Move ${unit.moveLeft??ARMY[unit.type].move} · ${unit.fireReady?'Shot ready':'Fired'}`}</p><p>Ranged ${ARMY[unit.type].firepower} · Melee ${ARMY[unit.type].melee} · Range ${regimentRange(unit)}${unit.emplaced?' · Emplaced (immobile)':''}</p>`:'Select a regiment below, then tap a highlighted tile.'}</div>
+   <div class="battle-roster" aria-label="Your regiments">${own.map(u=>`<button data-unit="${escape(u.id)}" aria-pressed="${u.id===selected}">${militaryPortrait(u.type,nativeOwners.includes(u.owner))}${escape(unitName(u))}<small>${u.surrendered?'Surrendered':u.escaped?'Escaped':u.state===3?'Lost':u.tile===null?'Reserve':u.state===1?'Broken':u.done?'Done':u.hp+' health'}</small></button>`).join('')}</div>
    <div class="battle-actions">${state.phase==='deployment'?`<button data-do="undeploy" ${!editable()||!mine||unit?.emplaced||unit?.tile===null?'disabled':''}>Undeploy</button><button data-do="ready" ${!editable()||!own.some(u=>u.tile!==null)?'disabled':''}>Ready</button>`:state.phase==='combat'?`<button data-do="done" ${!canAct?'disabled':''}>End unit turn</button><button data-do="rally" ${!canAct||unit.type!=='general'?'disabled':''}>Rally</button><button data-do="endTurn" ${!editable()?'disabled':''}>End army turn</button><button data-do="retreat" ${!editable()?'disabled':''}>Retreat army</button>`:''}</div>
    <p class="battle-hint">${playing?'Playing battle action…':size<48?'Overview: tap a tile to zoom in.':editable()?'Drag to pan. Tap highlighted ground to move, outlined enemies to attack, or outlined walls to bombard. Terrain shows movement costs and cover.':state.retreating?.[side]?'Your army is retreating; troops must reach the exit.':'Opponent is taking its turn.'}</p><p class="battle-error" role="alert">${escape(error)}</p></div>`;
   if(scroll)Object.assign(root.querySelector('.battle-viewport'),{scrollLeft:scroll.left,scrollTop:scroll.top});
@@ -85,6 +92,7 @@ export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},
  }
  function click(event){
   const button=event.target.closest('button');if(!button||!root.contains(button)||button.disabled)return;
+  if(attackConfirmation.isOpen())return;
   if(playing){if(button.dataset.do==='skip')effects?.abort();return;}
   if(button.dataset.unit){selected=button.dataset.unit;render();focus(state.units.find(u=>u.id===selected).tile);return;}
   if(button.dataset.tile){
@@ -93,8 +101,12 @@ export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},
    if(target?.side===side){selected=target.id;render();return;}
    if(unit?.side===side&&editable()){
     if(state.phase==='deployment')dispatch({type:'deploy',unit:unit.id,tile});
-    else if(target)dispatch({type:'attack',unit:unit.id,target:target.id});
-    else if(canBombardWall(state,unit,tile))dispatch({type:'bombard',unit:unit.id,tile});
+    else if(target){
+     const action={type:'attack',unit:unit.id,target:target.id};
+     if(!unit.done&&!(ARMY[unit.type].category===9&&unit.movedThisTurn)&&canTargetRegiment(state,unit,target))requestAttack(action,`${unitName(target)} · ${nameOf(target.owner)}`);
+     else dispatch(action);
+    }
+    else if(canBombardWall(state,unit,tile))requestAttack({type:'bombard',unit:unit.id,tile},'the fort wall');
     else dispatch({type:'move',unit:unit.id,tile});
    }else if(target){selected=target.id;render();}
    return;
@@ -107,6 +119,5 @@ export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},
   else if(['done','rally','undeploy'].includes(action))dispatch({type:action,unit:selected});
  }
  root.addEventListener('click',click);render();focus(state.units.find(u=>u.id===selected)?.tile??(state.width*8+(side===0?4:state.activeWidth-4)));schedule();
- return {getState:()=>structuredClone(state),destroy(){disposed=true;effects?.abort();clearTimeout(timer);root.removeEventListener('click',click);root.replaceChildren();root.classList.remove('battle-view');root.removeAttribute('aria-busy');}};
+ return {getState:()=>structuredClone(state),destroy(){disposed=true;attackConfirmation.destroy();effects?.abort();clearTimeout(timer);root.removeEventListener('click',click);root.replaceChildren();root.classList.remove('battle-view');root.removeAttribute('aria-busy');}};
 }
-function abbreviation(type){return nameOf(type).split(' ').map(s=>s.slice(0,2)).join('').slice(0,4);}

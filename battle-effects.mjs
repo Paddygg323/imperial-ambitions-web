@@ -1,5 +1,5 @@
-import {ARMY,nameOf} from './rules.mjs';
-import {battleFormation} from './military-art.mjs';
+import {ARMY} from './rules.mjs';
+import {battleFormation,militaryName} from './military-art.mjs';
 
 export function healthBand(hp){return hp>66?'healthy':hp>33?'wounded':'critical';}
 export function battleMotion(type){
@@ -36,7 +36,7 @@ export function battleVisualEvent(before,after,action){
 }
 // Presentation owns its clock; persistence has already committed. Abort, hidden
 // tabs and a watchdog always release the caller's input/AI playback gate.
-export async function playBattleEffect(root,events,{signal}={}){
+export async function playBattleEffect(root,events,{signal,nativeOwners=[]}={}){
  if(!events?.length||document.hidden||signal?.aborted)return;
  const board=root.querySelector('.battle-board');if(!board)return;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -59,7 +59,7 @@ export async function playBattleEffect(root,events,{signal}={}){
   const p=point(tile);if(!p)return null;
   const el=node('battle-tile battle-actor');el.dataset.actor=unit.id;el.dataset.motion=battleMotion(unit.type).travel;
   Object.assign(el.style,{left:p.x+'px',top:p.y+'px',width:p.size+'px',height:p.size+'px'});
-  el.innerHTML=battleFormation(unit.type)+`<span class="battle-pennant"></span><i class="battle-health ${healthBand(unit.hp)}" style="--health:${unit.hp}%"></i>`;
+  el.innerHTML=battleFormation(unit.type,nativeOwners.includes(unit.owner))+`<span class="battle-pennant"></span><i class="battle-health ${healthBand(unit.hp)}" style="--health:${unit.hp}%"></i>`;
   el.style.setProperty('--nation-color',cell(unit.tile)?.style.getPropertyValue('--nation-color')||'#c9b785');
   el.style.setProperty('--facing',unit.side===1?-1:1);el.hp=unit.hp;
   for(const child of cell(unit.tile)?.querySelectorAll('.battle-formation,.battle-pennant,.unit-caption,.battle-health')??[]){hidden.set(child,child.style.visibility);child.style.visibility='hidden';}
@@ -120,7 +120,7 @@ export async function playBattleEffect(root,events,{signal}={}){
    if(event.kind==='surrender'){
     const el=actor(event.unit,event.from);if(!el)continue;el.classList.add('is-surrendering');el.querySelector('.battle-health')?.remove();
     const p=centre(event.from),flag=flashAt(p,'surrender-flag');
-    const announcement=root.querySelector('.battle-announcement');if(announcement)announcement.textContent=nameOf(event.unit.type)+' surrendered';
+    const announcement=root.querySelector('.battle-announcement');if(announcement)announcement.textContent=militaryName(event.unit.type,nativeOwners.includes(event.unit.owner))+' surrendered';
     if(reduced)await wait(850);else await animate(el,[{opacity:1},{opacity:.35,offset:.25},{opacity:1,offset:.5},{opacity:.45,offset:.75},{opacity:0}],{duration:1100});
     el.remove();flag.remove();
    }else if(reduced)continue;
