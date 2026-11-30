@@ -9,7 +9,7 @@ import {createMiniAtlas,seaSurface,atlasCompass} from './royal-map-art.mjs';
 import {coastlineGeometry} from './coastline.mjs';
 import {provinceBorderEdges,drawProvinceBorders} from './map-borders.mjs';
 import {selectionRing,labelPlacer,developmentMark} from './cartography.mjs';
-import {pendingAttackGroups} from './map-orders.mjs';
+import {pendingArmyOrderGroups} from './map-orders.mjs';
 import {MILITARY_ATLAS,drawMilitarySprite} from './military-art.mjs';
 import {SHIP_ATLAS,drawShipSprite,fleetPortraitShip,shipSpriteLayout,shipSpriteHit} from './ship-art.mjs';
 import {seaKnowledge} from './sea-knowledge.mjs';
@@ -183,7 +183,7 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
    if(!working||!drawWorkingCivilian(ctx,c.type,dx,y+8,height,performance.now()+i*197,reducedMotion.matches))sprite(index,dx,y+8,Math.min(40,scale*.57),height);
    ctx.save();ctx.fillStyle=c.sleep?'#79877c':working?'#b38a42':'#adc391';ctx.strokeStyle='#34443b';ctx.lineWidth=1;ctx.beginPath();ctx.arc(dx+11,y-34,4,0,Math.PI*2);ctx.fill();ctx.stroke();if(working){ctx.strokeStyle='#fff0bd';ctx.beginPath();ctx.moveTo(dx+9,y-34);ctx.lineTo(dx+11,y-32);ctx.lineTo(dx+14,y-36);ctx.stroke();}ctx.restore();
   }
-  for(const group of pendingAttackGroups(s)){
+  for(const group of pendingArmyOrderGroups(s)){
    const from=ix.get(s.provinces.find(p=>p.id===group.from)?.town),town=ix.get(s.provinces.find(p=>p.id===group.to)?.town),to=town&&visible(s,s.player,town)?town:s.tiles.find(t=>t.province===group.to&&visible(s,s.player,t));if(!from||!to)continue;
    // A local tactical order marker, anchored in the destination province.
    // Source position determines direction only: never draw a cross-map route.
@@ -193,8 +193,8 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
    const at=(along,across)=>({x:mid.x+ux*along+px*across,y:mid.y+uy*along+py*across});
    const outline=[at(-size*.9,-size*.16),at(size*.25,-size*.16),at(size*.25,-size*.48),at(size,0),at(size*.25,size*.48),at(size*.25,size*.16),at(-size*.9,size*.16),at(-size*.78,0)];
    ctx.save();ctx.lineJoin='round';ctx.beginPath();outline.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();
-   const ink=ctx.createLinearGradient(mid.x-px*size*.48,mid.y-py*size*.48,mid.x+px*size*.48,mid.y+py*size*.48);ink.addColorStop(0,'#b56850');ink.addColorStop(.5,'#984936');ink.addColorStop(1,'#71382e');
-   ctx.shadowColor='#182b2a80';ctx.shadowBlur=3;ctx.shadowOffsetY=2;ctx.fillStyle=ink;ctx.fill();ctx.shadowColor='transparent';ctx.strokeStyle='#463f30';ctx.lineWidth=3;ctx.stroke();ctx.strokeStyle='#dbc998';ctx.lineWidth=1;ctx.stroke();
+   const ink=ctx.createLinearGradient(mid.x-px*size*.48,mid.y-py*size*.48,mid.x+px*size*.48,mid.y+py*size*.48);const redeploy=group.job==='deploy';ink.addColorStop(0,redeploy?'#539fba':'#b56850');ink.addColorStop(.5,redeploy?'#28697f':'#984936');ink.addColorStop(1,redeploy?'#174450':'#71382e');
+   ctx.shadowColor='#182b2a80';ctx.shadowBlur=3;ctx.shadowOffsetY=2;ctx.fillStyle=ink;ctx.fill();ctx.shadowColor='transparent';ctx.strokeStyle='#463f30';ctx.lineWidth=3;ctx.stroke();ctx.strokeStyle=group.units.some(u=>selectedArmies().includes(u.id))?'#fff1bd':'#dbc998';ctx.lineWidth=group.units.some(u=>selectedArmies().includes(u.id))?2:1;ctx.stroke();
    // Fine centre line suggests a drawn tactical advance, without lettering.
    const tail=at(-size*.66,0),tip=at(size*.65,0);ctx.beginPath();ctx.moveTo(tail.x,tail.y);ctx.lineTo(tip.x,tip.y);ctx.strokeStyle='#e4bc8566';ctx.lineWidth=1;ctx.stroke();
    if(scale>=26)drawMilitarySprite(ctx,troops,group.units[0].type,mid.x,mid.y-size+7,27);

@@ -526,6 +526,7 @@ export function validateGame(s){
   requireRule(n.projects.length<=researchSlots(n)&&new Set(n.projects.map(p=>p.tech)).size===n.projects.length,'Invalid research slots');
   for(const p of n.projects)requireRule(TECHS[p.tech]&&!TECHS[p.tech].discovery&&!has(n,p.tech)&&integer(p.funding,0,10000)&&p.funding%fundingStep(p.tech)===0&&Number.isFinite(p.progress??0)&&(p.progress??0)>=0&&(p.progress??0)<=.5&&integer(p.investment,0,100000000)&&TECHS[p.tech].requires.every(id=>has(n,id)),'Invalid research');
  }
+ for(const ship of s.ships)requireRule(ship.waitTurn===undefined||integer(ship.waitTurn,0,s.turn),'Invalid ship wait turn');
  for(const ship of s.ships)requireRule(ship.sleep===undefined||typeof ship.sleep==='boolean','Invalid ship defend state');
  for(const ship of s.ships)requireRule(ship.name===undefined||typeof ship.name==='string'&&ship.name.length>0&&ship.name.length<=40&&ship.name===ship.name.trim()&&!/[\x00-\x1f\x7f]/.test(ship.name),'Invalid ship name');
  for(const c of s.civilians)requireRule(ids.has(c.tile)&&s.nations[c.owner]&&(c.spyAssignment===undefined||c.type==='spy'&&ids.has(c.spyAssignment))&&(c.order?.job!=='spy'||c.type==='spy'&&c.order.tile===c.tile&&ids.has(c.order.tile)&&c.order.remaining===1)&&(!c.order||integer(c.order.remaining,1,20)),'Invalid civilian');

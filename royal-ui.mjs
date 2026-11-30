@@ -2,8 +2,13 @@ import {civilianIsWorking,workPortraitMarkup,mountWorkPortrait,stopWorkPortrait}
 import {goodsPortrait} from './industry-art.mjs';
 import {militaryPortrait} from './military-art.mjs';
 import {CONSTRUCTION,nameOf} from './rules.mjs';
+import {selectedUnitGroup,unitControlState} from './unit-attention.mjs';
 import {productionBudget} from './engine.mjs';
 const shapes={
+ nextUnit:'M5 7l14 11L5 29V7m17 0v22M27 7v22',
+ waitUnit:'M10 6v24m12-24v24M6 3h20M6 33h20',
+ sleepUnit:'M23 3A15 15 0 1 0 31 25 12 12 0 0 1 23 3Z',
+ cancelUnit:'M8 10H2V4m1 6a14 14 0 1 1 0 16M13 13l10 10m0-10L13 23',
  civilians:'M8 5l5 5-3 3-5-5 3-3m4 8 12 12m0-21-5 1-4 7 4 4 7-4 1-5-5 5-4-4 5-4M5 27l8-8',
  industry:'M12 3h8v5l4 2 4-2 4 7-4 3v4l4 3-4 7-4-2-4 2v4h-8v-4l-4-2-4 2-4-7 4-3v-4l-4-3 4-7 4 2 4-2V3m4 10a6 6 0 1 0 0 12 6 6 0 1 0 0-12',
  transport:'M3 12h26l-7-7M29 24H3l7 7M6 12v12m20-12v12',
@@ -37,12 +42,21 @@ export function renderCabinet(s,{civilian,armySelection,fleetSelection,selected,
  const n=s.nations[s.player],u=s.civilians.find(c=>c.id===civilian),tile=s.tiles.find(t=>t.id===selected),army=s.armies.find(a=>armySelection.includes(a.id));
  const title=u?nameOf(u.type):fleetPlanning?'Admiralty':armyPlanning||army?'Field command':'Royal command';
  const portrait=civilianIsWorking(u)?workPortraitMarkup(u):u?`<span class="civilian-portrait" style="--portrait:${({builder:0,engineer:1,explorer:2,merchant:3,spy:4,railBuilder:1})[u.type]??0}"></span>`:fleetPlanning?'<span class="ship-portrait"></span>':army?militaryPortrait(army.type):'<span class="capital-portrait"></span>';
+ const group=selectedUnitGroup(s,{civilian,armySelection,fleetSelection}),enabled=unitControlState(s,group);
+ const controlFocus=document.activeElement?.closest('#unitOrders button')?.dataset.args;
+ document.getElementById('unitOrders').innerHTML=[
+  ['next','nextUnit','Next unit','Cycle to the next available unit without changing orders'],
+  ['wait','waitUnit','No orders this turn','Skip the selected unit until next turn'],
+  ['sleep','sleepUnit','Sleep','Keep out of the order queue until you select this unit again'],
+  ['cancel','cancelUnit','Cancel orders','Rescind the selected unit’s pending orders']
+ ].map(([action,icon,label,help])=>`<button data-action="unitControl" data-args='{"order":"${action}"}' aria-label="${label}" title="${help}" ${enabled[action]?'':'disabled'}>${royalIcon(icon)}<span>${label}</span></button>`).join('');
+ if(controlFocus){const focus=[...document.querySelectorAll('#unitOrders button')].find(b=>b.dataset.args===controlFocus&&!b.disabled);focus?.focus({preventScroll:true});}
  const available=productionBudget(n).stock;
  let costs=[];
  if(u?.type==='engineer')costs=[['Road',19],['Port',21],['Fort I',22],['Fort II',23],['Fort III',24]];
  if(u?.type==='builder')costs=[['Development I',15],['Development II',16],['Development III',17],['Development IV',18],['Large town',14]];
  if(u?.type==='railBuilder')costs=[['Railway',20]];
  document.getElementById('commandTitle').textContent=u?`Give ${nameOf(u.type)} Orders`:fleetPlanning?'Give Fleet Orders':armyPlanning?'Give Army Orders':'The Royal Council';
- document.getElementById('cabinetPortrait').innerHTML=`<h2>${title}</h2><div class="cabinet-shortcuts">${['civilians','army','navy','transport'].map(k=>`<button data-action="panel" data-args='{"name":"${k}"}' aria-label="${nameOf(k)}" title="${nameOf(k)}">${royalIcon(k)}</button>`).join('')}</div><div class="portrait-stage">${portrait}<span>${u?(u.order?'Working · '+nameOf(u.order.job):u.sleep?'Resting':'Awaiting orders'):fleetPlanning?fleetSelection.length+' ships selected':army?armySelection.length+' regiments selected':n.name}</span></div><button class="mobile-materials" data-action="panel" data-args='{"name":"materials"}'>Materials & costs</button><details class="cabinet-resources" open><summary>Available materials</summary><div class="cabinet-stock">${['lumber','castIron','bronze','steel'].map(g=>`<span title="${nameOf(g)}">${goodsPortrait(g)}<b>${available[g]??0}</b><small>${nameOf(g)}</small></span>`).join('')}</div>${costs.length?`<h3>Construction costs</h3><div class="cost-ledger">${costs.map(([label,i])=>`<div><span>${label}</span>${goodsLine(CONSTRUCTION[i].goods,n)}</div>`).join('')}</div><small>Costs per improvement. Technology, terrain and location requirements still apply.</small>`:''}</details>`;
+ document.getElementById('cabinetPortrait').innerHTML=`<h2>${title}</h2><div class="portrait-stage">${portrait}<span>${u?(u.order?'Working · '+nameOf(u.order.job):u.sleep?'Resting':'Awaiting orders'):fleetPlanning?fleetSelection.length+' ships selected':army?armySelection.length+' regiments selected':n.name}</span></div><button class="mobile-materials" data-action="panel" data-args='{"name":"materials"}'>Materials & costs</button><details class="cabinet-resources" open><summary>Available materials</summary><div class="cabinet-stock">${['lumber','castIron','bronze','steel'].map(g=>`<span title="${nameOf(g)}">${goodsPortrait(g)}<b>${available[g]??0}</b><small>${nameOf(g)}</small></span>`).join('')}</div>${costs.length?`<h3>Construction costs</h3><div class="cost-ledger">${costs.map(([label,i])=>`<div><span>${label}</span>${goodsLine(CONSTRUCTION[i].goods,n)}</div>`).join('')}</div><small>Costs per improvement. Technology, terrain and location requirements still apply.</small>`:''}</details>`;
  if(civilianIsWorking(u))mountWorkPortrait(document.querySelector('#cabinetPortrait .civilian-work-portrait'),u);
 }

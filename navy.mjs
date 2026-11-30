@@ -45,7 +45,7 @@ export function blockadeTarget(state,nation,port,zone){
  return tile;
 }
 export function orderFleet(state,id,action){
- if(!['sail','cancel','patrol','aggression','beachhead','blockade','rename','defend','wake'].includes(action.job))throw Error('Unknown fleet order');
+ if(!['sail','cancel','patrol','aggression','beachhead','blockade','rename','defend','wake','wait'].includes(action.job))throw Error('Unknown fleet order');
  if(!state.seas)throw Error('Start a new rebuild scenario to enable the overseas map');
  if(!Array.isArray(action.ships)||!action.ships.length||new Set(action.ships).size!==action.ships.length)throw Error('Select distinct ships');
  const ships=action.ships.map(key=>state.ships.find(s=>s.id===key&&s.owner===id));
@@ -54,12 +54,13 @@ export function orderFleet(state,id,action){
   if(ships.some(s=>s.order))throw Error('Cancel the mission before changing defend status');
   for(const s of ships)s.sleep=action.job==='defend';return;
  }
+ if(action.job==='wait'){if(ships.some(s=>s.order))throw Error('Cancel the mission before waiting');for(const s of ships){s.sleep=false;s.waitTurn=state.turn;}return;}
  if(action.job==='rename'){
   if(ships.length!==1||typeof action.name!=='string'||action.name.trim().length>40||/[\x00-\x1f\x7f]/.test(action.name))throw Error('Choose one ship and a name of up to 40 characters');
   const name=action.name.trim();if(name)ships[0].name=name;else delete ships[0].name;return;
  }
  if(action.job==='aggression'){if(![0,1,2].includes(action.level))throw Error('Choose cautious, normal or aggressive');for(const s of ships)s.aggression=action.level;return;}
- if(action.job==='cancel'){for(const s of ships)s.order=null;return;}
+ if(action.job==='cancel'){for(const s of ships){s.order=null;delete s.waitTurn;}return;}
  if(ships.some(s=>s.order))throw Error('A selected ship already has orders');
  const from=shipSea(state,ships[0]);if(ships.some(s=>s.location!==ships[0].location))throw Error('Select ships in the same sea zone');
  if(action.job==='blockade'){

@@ -18,7 +18,7 @@ import {fleetMapTarget} from './fleet-map-target.mjs';
 import {transportConstructionTurns} from './civilian-duration.mjs';
 import {seaName} from './map-markers.mjs';
 import {researchArt} from './research-art.mjs';
-import {availableUnits} from './unit-attention.mjs';
+import {availableUnits,selectedUnitGroup,nextAvailableUnit,unitControlCommand,wakeSelectedCommands} from './unit-attention.mjs';
 import {seaKnowledge} from './sea-knowledge.mjs';
 import {militaryPortrait} from './military-art.mjs';
 import {goodsPortrait} from './industry-art.mjs';
@@ -80,7 +80,7 @@ function orderReceipt(){
 }
 function issue(action){state=command(state,state.player,action);persist();
  if(action.type==='civilian'&&!['wake','sleep','wait'].includes(action.job)||action.type==='army'&&['deploy','attack'].includes(action.job)||action.type==='fleet'&&['sail','patrol','blockade','beachhead'].includes(action.job))lastMapOrder={action:structuredClone(action),turn:state.turn};
- render();if(action.type==='civilian'&&action.job!=='wake'||action.type==='army'&&['deploy','attack','done','defend'].includes(action.job)||action.type==='fleet'&&['sail','patrol','blockade','beachhead','defend'].includes(action.job))setTimeout(()=>selectNextAvailable(),0);}
+ render();if(action.type==='civilian'&&action.job!=='wake'||action.type==='army'&&['deploy','attack','done','defend'].includes(action.job)||action.type==='fleet'&&['sail','patrol','blockade','beachhead','defend','wait'].includes(action.job))setTimeout(()=>selectNextAvailable(),0);}
 let diplomacyCountry='france';
 const diplomacyViewport={position:1};
 let disposeDiplomacyViewport=()=>{};
@@ -88,9 +88,21 @@ const diplomacyUI={mode:'treaties',action:null,policy:100,amount:1000,repeat:fal
 let armyPlanning=false,armyOrderSelected=false;
 let fleetPlanning=false,fleetGroup=[],plannedDestination=null,researchProjectsExpanded=false;
 let attentionTurn=state.turn;
-function selectNextAvailable(showPanel=true){
+function selectedGroup(){return selectedUnitGroup(state,{civilian,armySelection,fleetSelection});}
+function wakeSelection(){for(const action of wakeSelectedCommands(state,selectedGroup()))state=command(state,state.player,action);persist();}
+function controlSelectedUnit(action){
+ if(action==='next'){selectNextAvailable(true,true);return;}
+ const group=selectedGroup();issue(unitControlCommand(state,group,action));
+ if(action==='cancel'){
+  if(group.kind==='army'){armyOrderSelected=false;armyPlanning=true;}
+  if(group.kind==='fleet')fleetPlanning=true;
+  renderSelection();map.draw();
+ }
+ toast(action==='sleep'?'Sleeping until you select this unit again.':action==='wait'?'No orders this turn.':'Orders cancelled.');
+}
+function selectNextAvailable(showPanel=true,cycle=false){
  if(state.turnPhase||state.market||state.pendingDiplomacy||state.outcome)return;
- const next=availableUnits(state)[0];civilian=null;armySelection=[];fleetSelection=[];fleetPlanning=false;armyPlanning=false;armyOrderSelected=false;
+ const next=nextAvailableUnit(state,cycle?selectedGroup():null);civilian=null;armySelection=[];fleetSelection=[];fleetPlanning=false;armyPlanning=false;armyOrderSelected=false;
  if(!next){renderSelection();toast('All available units have orders or are defending.');return;}
  if(showPanel)closePanel();
  if(next.kind==='civilian'){civilian=next.id;selected=next.tile;map.focus(selected);map.select(selected);}
@@ -106,13 +118,13 @@ function sailingReach(){
  const moves=fleetMoves(state,state.ships.filter(s=>fleetSelection.includes(s.id)&&s.owner===state.player));
  sailingReachCache={state,key,moves};return moves;
 }
-function inspectArmyOrder(ids){civilian=null;fleetPlanning=false;armyPlanning=false;armyOrderSelected=true;armySelection=ids;closePanel();renderSelection();map.draw();}
+function inspectArmyOrder(ids){civilian=null;fleetSelection=[];fleetPlanning=false;armyPlanning=false;armyOrderSelected=true;armySelection=ids;closePanel();renderSelection();map.draw();}
 decorateRoyalUI();
 const map=createMap($('map'),()=>state,(id,unit,regiments,ships)=>{
  try{
-  if(regiments){civilian=null;fleetPlanning=false;armyOrderSelected=false;const ready=regiments.filter(id=>!state.armies.find(u=>u.id===id)?.order);if(!ready.length){inspectArmyOrder(regiments);return;}armySelection=ready;armyPlanning=true;selected=id;closePanel();renderSelection();map.draw();return;}
-  if(ships){armyPlanning=false;armyOrderSelected=false;fleetGroup=[...ships];fleetSelection=[...ships];civilian=null;openPanel('fleet');return;}
-  if(unit){armyPlanning=false;armyOrderSelected=false;fleetPlanning=false;civilian=unit;selected=id;renderSelection();return;}
+  if(regiments){civilian=null;fleetSelection=[];fleetPlanning=false;armyOrderSelected=false;armySelection=regiments;wakeSelection();const ready=regiments.filter(id=>!state.armies.find(u=>u.id===id)?.order);if(!ready.length){inspectArmyOrder(regiments);return;}armySelection=ready;armyPlanning=true;selected=id;closePanel();renderSelection();map.draw();return;}
+  if(ships){armySelection=[];armyPlanning=false;armyOrderSelected=false;fleetPlanning=true;fleetGroup=[...ships];fleetSelection=[...ships];civilian=null;wakeSelection();renderSelection();openPanel('fleet');return;}
+  if(unit){armySelection=[];fleetSelection=[];armyPlanning=false;armyOrderSelected=false;fleetPlanning=false;civilian=unit;selected=id;wakeSelection();renderSelection();return;}
   if(armyPlanning){const t=state.tiles.find(t=>t.id===id);if(!t)return;const p=state.provinces.find(p=>p.id===t.province);if(militaryController(state,p)!==state.player){requestArmyAttack(armySelection,p.id);return;}issue({type:'army',units:armySelection,job:'deploy',province:p.id});armyPlanning=false;renderSelection();return;}
   if(fleetPlanning){const target=fleetMapTarget(state,fleetSelection,id);if(!target){pickFleetDestination(state.seas?.cellZones[id]);return;}if(!target.valid){toast(target.label);return;}if(target.action.job==='sail'){pickFleetDestination(target.action.zone);return;}issue(target.action);fleetPlanning=false;renderSelection();toast(target.label);return;}
   selected=id;if(civilian){const order=civilianMapOrder(state,civilian,id);if(order){issue(order);return;}}renderSelection();
@@ -178,14 +190,14 @@ function render(){
  const attention=researchAttention(nation()),researchButton=document.querySelector('#navigation [data-panel=research]');researchButton.classList.toggle('needs-attention',!!(attention.idle||attention.unfunded));researchButton.title=attention.idle?`${attention.idle} idle research slots`:attention.unfunded?'Research needs funding':'Research';
  const n=nation(),network=transport(state,state.player),food=network.incoming.grain+network.incoming.meat+network.incoming.fish;
  $('heading').textContent=`${n.name} · ${state.year}${state.outcome?' · '+nameOf(state.outcome.status):''}`;
- $('unitQueue').innerHTML=button(`Next available · ${availableUnits(state).length} units / groups`,'nextAvailable',{},!!state.turnPhase||!!state.market||!availableUnits(state).length);
  $('summary').innerHTML=`<b>$${n.cash.toLocaleString()}</b><span><i class="summary-glyph" aria-hidden="true">♟</i>${n.workers.length} workers · ${labour(n)} labour</span><span class="${!foodSupplyHealthy(n,network)?'bad':'good'}"><i class="summary-glyph" aria-hidden="true">♧</i>Food ${food} / ${population(state,state.player)}${foodSupplyHealthy(n,network)?'':' (supply shortfall)'}</span>`;
  map.draw();renderSelection();if(currentPanel)renderPanel();syncCampaignBattle();
 }
 function renderSelection(){
+ $('unitQueue').textContent=`${availableUnits(state).length} units / groups awaiting orders`;
  renderCabinet(state,{civilian,armySelection,fleetSelection,selected,fleetPlanning,armyPlanning});
  orderReceipt();
- if(armyOrderSelected){const units=state.armies.filter(u=>armySelection.includes(u.id)&&u.order),target=state.provinces.find(p=>p.id===units[0]?.order?.province);$('selection').innerHTML=`<b>${units.length} regiments · ${esc(target?.name??'Army orders')}</b><p>Orders are pending until the turn resolves.</p>${button('Rescind orders','rescindArmyOrders')}${button('Choose regiments','armyDetails')}`;return;}
+ if(armyOrderSelected){const units=state.armies.filter(u=>armySelection.includes(u.id)&&u.order),target=state.provinces.find(p=>p.id===units[0]?.order?.province);$('selection').innerHTML=`<b>${units[0]?.order?.job==='deploy'?'Redeploy':'Attack'} · ${esc(target?.name??'Army orders')}</b><p>${units.length} ${units.length===1?'regiment':'regiments'}: ${[...new Set(units.map(u=>nameOf(u.type)))].map(esc).join(', ')}<br>From ${[...new Set(units.map(u=>state.provinces.find(p=>p.id===u.province)?.name??''))].map(esc).join(', ')}. Arrives when the turn resolves.</p>${button('Rescind orders','rescindArmyOrders')}${button('Choose regiments','armyDetails')}`;return;}
  if(armyPlanning){$('selection').innerHTML=`<b>${armySelection.length} regiments selected</b><p>Click a foreign province to attack, or your own province to redeploy.</p>${button('Choose regiments','armyDetails')}${button('Deselect army','deselectArmy')}`;return;}
 
  if(fleetPlanning){$('selection').innerHTML=`<b>${fleetSelection.length} ${fleetSelection.length===1?'ship':'ships'} ready to sail</b><p>Tap a discovered sea to sail, your port to return, or a foreign coastal province to establish a beachhead. Orders resolve at turn end, then adjacent seas are revealed.</p>${button('Choose ships / orders','fleetDetails')}${button('Cancel destination selection','cancelFleetPlanning')}`;return;}
@@ -416,7 +428,7 @@ document.addEventListener('pointerdown',e=>{pointerStartedOnMap=e.target===$('ma
 document.addEventListener('click',e=>{if(pointerStartedOnMap&&e.detail>0){pointerStartedOnMap=false;return;}const b=e.target.closest('[data-action]');if(!b)return;const a=JSON.parse(b.dataset.args??'{}');try{
  switch(b.dataset.action){
  case 'dismissOrder':lastMapOrder=null;orderReceipt();break;
- case 'viewLastOrder':{if(!lastMapOrder)break;const a=lastMapOrder.action;if(a.type==='army'){const p=state.provinces.find(p=>p.id===a.province);if(p)map.focus(p.town);inspectArmyOrder(a.units);}else if(a.type==='civilian'){civilian=a.unit;armyPlanning=false;armyOrderSelected=false;fleetPlanning=false;const u=state.civilians.find(u=>u.id===a.unit);selected=u.tile;map.focus(selected);map.select(selected);closePanel();renderSelection();}else{fleetGroup=[...a.ships];fleetSelection=[...a.ships];openPanel('fleet');}break;}
+ case 'viewLastOrder':{if(!lastMapOrder)break;const a=lastMapOrder.action;if(a.type==='army'){const p=state.provinces.find(p=>p.id===a.province);if(p)map.focus(p.town);inspectArmyOrder(a.units);}else if(a.type==='civilian'){civilian=a.unit;armyPlanning=false;armyOrderSelected=false;fleetPlanning=false;const u=state.civilians.find(u=>u.id===a.unit);selected=u.tile;map.focus(selected);map.select(selected);closePanel();renderSelection();}else{civilian=null;armySelection=[];armyPlanning=false;armyOrderSelected=false;fleetPlanning=true;fleetGroup=[...a.ships];fleetSelection=[...a.ships];renderSelection();openPanel('fleet');}break;}
  case 'undoLastOrder':{if(!lastMapOrder)break;const a=lastMapOrder.action;issue(a.type==='civilian'?{type:'cancelCivilian',unit:a.unit}:a.type==='army'?{type:'army',units:a.units,job:'cancel'}:{type:'fleet',ships:a.ships,job:'cancel'});lastMapOrder=null;orderReceipt();break;}
 
  case 'diplomacyCountry':{
@@ -434,10 +446,11 @@ document.addEventListener('click',e=>{if(pointerStartedOnMap&&e.detail>0){pointe
  case 'diplomacyCancel':issue(a);diplomacyUI.receipt=a.type==='diplomaticGrant'?'Grant rescinded. Any reserved money was refunded.':'Diplomatic order rescinded.';renderPanel();break;
  case 'panel':openPanel(a.name);break;
  case 'cancelEndTurn':closePanel();break;
- case 'nextAvailable':selectNextAvailable();break;
+ case 'nextAvailable':selectNextAvailable(true,true);break;
+ case 'unitControl':controlSelectedUnit(a.order);break;
  case 'autoProduction':issue({type:'autoProduction',enabled:!nation().autoProduction});break;
  case 'deselectCivilian':civilian=null;renderSelection();break;
- case 'selectCivilian':armyPlanning=false;armyOrderSelected=false;fleetPlanning=false;civilian=a.id;selected=state.civilians.find(c=>c.id===a.id).tile;map.focus(selected);closePanel();render();break;
+ case 'selectCivilian':armySelection=[];fleetSelection=[];armyPlanning=false;armyOrderSelected=false;fleetPlanning=false;civilian=a.id;wakeSelection();selected=state.civilians.find(c=>c.id===a.id).tile;map.focus(selected);closePanel();render();break;
  case 'civilian':issue({type:'civilian',unit:civilian,...a});break;
  case 'cancelCivilian':issue({type:'cancelCivilian',unit:a.id});break;
  case 'focusTile':selected=a.id;map.select(selected);map.focus(selected);closePanel();render();break;
@@ -446,12 +459,12 @@ document.addEventListener('click',e=>{if(pointerStartedOnMap&&e.detail>0){pointe
  case 'transport':issue({type:'transport',good:a.good,quantity:a.value});break;
  case 'tradeBid':issue({type:'tradeOrder',...a});break;
  case 'tradeSell':issue({type:'tradeOrder',good:a.good,quantity:a.value});break;
- case 'selectShip':fleetSelection=fleetSelection.includes(a.id)?fleetSelection.filter(id=>id!==a.id):[...fleetSelection,a.id];renderPanel();break;
+ case 'selectShip':civilian=null;armySelection=[];armyPlanning=false;armyOrderSelected=false;fleetSelection=fleetSelection.includes(a.id)?fleetSelection.filter(id=>id!==a.id):[...fleetSelection,a.id];wakeSelection();renderSelection();renderPanel();break;
  case 'armyDetails':openPanel('army');break;
  case 'deselectArmy':armyPlanning=false;armyOrderSelected=false;armySelection=[];renderSelection();map.draw();break;
- case 'planArmy':closePanel();civilian=null;fleetPlanning=false;armyPlanning=true;armyOrderSelected=false;renderSelection();map.draw();break;
+ case 'planArmy':closePanel();civilian=null;fleetSelection=[];fleetPlanning=false;armyPlanning=true;armyOrderSelected=false;renderSelection();map.draw();break;
  case 'rescindArmyOrders':issue({type:'army',units:armySelection,job:'cancel'});armyOrderSelected=false;armyPlanning=true;renderSelection();map.draw();break;
- case 'selectRegiment':armySelection=armySelection.includes(a.id)?armySelection.filter(id=>id!==a.id):[...armySelection,a.id];renderPanel();break;
+ case 'selectRegiment':civilian=null;fleetSelection=[];fleetPlanning=false;armySelection=armySelection.includes(a.id)?armySelection.filter(id=>id!==a.id):[...armySelection,a.id];wakeSelection();renderSelection();renderPanel();break;
  case 'upgradeArmy':issue({type:'upgradeArmy',unit:a.unit});break;
  case 'cancelArmy':issue({type:'army',units:[a.id],job:'cancel'});break;
  case 'deployArmy':issue({type:'army',units:armySelection,job:'deploy',province:$('armyDestination').value});break;
@@ -474,11 +487,11 @@ document.addEventListener('click',e=>{if(pointerStartedOnMap&&e.detail>0){pointe
  case 'renameShip':issue({type:'fleet',ships:[a.id],job:'rename',name:$('shipName').value});break;
  case 'fleetAggression':if($('fleetAggression').value==='')throw Error('Choose an aggression level');issue({type:'fleet',ships:fleetSelection,job:'aggression',level:Number($('fleetAggression').value)});break;
  case 'cancelFleet':{const picker=currentPanel==='fleet';if(picker)closePanel();issue({type:'fleet',ships:fleetSelection,job:'cancel'});if(picker)toast('Orders cancelled. Ships remain at their starting positions.');break;}
- case 'selectFleetGroup':fleetSelection=[...fleetGroup];renderPanel();break;
- case 'clearFleetGroup':fleetSelection=[];renderPanel();break;
+ case 'selectFleetGroup':civilian=null;armySelection=[];armyPlanning=false;armyOrderSelected=false;fleetSelection=[...fleetGroup];wakeSelection();renderSelection();renderPanel();break;
+ case 'clearFleetGroup':fleetSelection=[];renderSelection();renderPanel();break;
  case 'fleetDetails':openPanel('fleet');map.draw();break;
  case 'cancelFleetPlanning':fleetPlanning=false;renderSelection();map.draw();break;
- case 'planFleet':closePanel();civilian=null;armyPlanning=false;armyOrderSelected=false;fleetPlanning=true;{const ship=state.ships.find(s=>fleetSelection.includes(s.id));if(ship?.location.startsWith('sea'))map.focusSea(ship.location,36);else if(ship?.location==='home')map.focus(nation().capital);map.select(null);}document.body.classList.remove('map-only');renderSelection();toast('Tap a destination sea to order the selected ships to sail.');break;
+ case 'planFleet':closePanel();civilian=null;armySelection=[];armyPlanning=false;armyOrderSelected=false;fleetPlanning=true;{const ship=state.ships.find(s=>fleetSelection.includes(s.id));if(ship?.location.startsWith('sea'))map.focusSea(ship.location,36);else if(ship?.location==='home')map.focus(nation().capital);map.select(null);}document.body.classList.remove('map-only');renderSelection();toast('Tap a destination sea to order the selected ships to sail.');break;
  case 'sailFleet':issue({type:'fleet',ships:fleetSelection,job:'sail',zone:$('sailDestination').value});break;
  case 'viewSea':{const zone=$('sailDestination').value;if(zone==='home')home();else if(zone.startsWith('port:')){selected=zone.slice(5);map.select(selected);map.focus(selected);renderSelection();}else map.focusSea(zone);closePanel();break;}
  case 'acceptTrade':issue({type:'tradeAccept',quantity:Number($('dealQuantity').value)});break;

@@ -11,6 +11,8 @@ export function civilianMapOrder(s,unitId,tileId){
  if(u.type==='merchant')job='purchase';
  return {type:'civilian',unit:u.id,job,tile:t.id};
 }
-export function pendingAttackGroups(s){
- const groups=new Map();for(const u of s.armies){if(u.owner!==s.player||u.order?.job!=='attack')continue;const key=u.province+'>'+u.order.province,group=groups.get(key)??{from:u.province,to:u.order.province,units:[]};group.units.push(u);groups.set(key,group);}return [...groups.values()];
+export function pendingArmyOrderGroups(s){
+ const groups=new Map();for(const u of s.armies){if(u.owner!==s.player||!['attack','deploy'].includes(u.order?.job))continue;const key=u.order.job+':'+u.province+'>'+u.order.province,group=groups.get(key)??{job:u.order.job,from:u.province,to:u.order.province,units:[]};group.units.push(u);groups.set(key,group);}return [...groups.values()];
 }
+
+export function pendingAttackGroups(s){return pendingArmyOrderGroups(s).filter(g=>g.job==='attack');}
