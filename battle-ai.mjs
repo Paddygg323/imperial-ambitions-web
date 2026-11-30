@@ -41,7 +41,10 @@ export function chooseBattleAction(b,nation){
    }
    if(target!==u.tile)return {type:'move',unit:u.id,tile:target};
   }
-  // Blocked troops can still fight their way out using the normal policy.
+  // Fleeing is a movement order. Don't send blocked troops charging back into
+  // combat. Allies move first; a blocked regiment tries again next turn.
+  if(available.length)return {type:'done',unit:available[0].id};
+  return {type:'endTurn'};
  }
  const distance=(a,c)=>tacticalDistance(a,c,b.width,b.height);
  // Rally before committing a damaged regiment to another exchange.

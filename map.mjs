@@ -10,6 +10,7 @@ import {coastlineGeometry} from './coastline.mjs';
 import {provinceBorderEdges,drawProvinceBorders} from './map-borders.mjs';
 import {selectionRing,labelPlacer,developmentMark} from './cartography.mjs';
 import {pendingArmyOrderGroups} from './map-orders.mjs';
+import {emptySurveyTiles} from './exploration-markers.mjs';
 import {MILITARY_ATLAS,drawMilitarySprite} from './military-art.mjs';
 import {SHIP_ATLAS,drawShipSprite,fleetPortraitShip,shipSpriteLayout,shipSpriteHit} from './ship-art.mjs';
 import {seaKnowledge} from './sea-knowledge.mjs';
@@ -172,6 +173,12 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
   const unchartedSea=s.seas?.cellZones['28,28'],unchartedLand=ix.get('28,28');
   if(!(unchartedSea&&(s.nations[s.player].seenSea??[]).includes(unchartedSea))&&!(unchartedLand&&visible(s,s.player,unchartedLand))){const p=screen({x:28,y:28});ctx.save();ctx.fillStyle='#43594f';ctx.font='italic 14px Georgia';ctx.textAlign='center';ctx.fillText('Unexplored',p.x,p.y);ctx.restore();}
   visibleWorkers=[];
+  if(scale>=26)for(const t of emptySurveyTiles(s,selectedCivilian())){
+   const {x,y}=screen(t),r=Math.max(3,Math.min(6,scale*.075));
+   if(x< -r||x>w+r||y< -r||y>h+r)continue;
+   ctx.save();ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x-r,y-r);ctx.lineTo(x+r,y+r);ctx.moveTo(x+r,y-r);ctx.lineTo(x-r,y+r);
+   ctx.strokeStyle='#f2e3ba';ctx.lineWidth=4;ctx.stroke();ctx.strokeStyle='#a33428';ctx.lineWidth=2;ctx.stroke();ctx.restore();
+  }
   if(scale>=20)for(const c of s.civilians.filter(c=>c.owner===s.player)){const t=ix.get(c.tile);if(!t)continue;const {x,y}=screen(t),group=s.civilians.filter(u=>u.owner===s.player&&u.tile===c.tile),i=group.findIndex(u=>u.id===c.id),dx=x+(i-(group.length-1)/2)*22;
    if(dx< -60||dx>w+60||y< -60||y>h+80)continue;
    if(c.id===selectedCivilian())selectionRing(ctx,dx,y-12,Math.min(23,scale*.45),Math.min(27,scale*.50));
@@ -188,8 +195,13 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
    // A local tactical order marker, anchored in the destination province.
    // Source position determines direction only: never draw a cross-map route.
    const origin=screen(from),target=screen(to),dx=target.x-origin.x,dy=target.y-origin.y,length=Math.hypot(dx,dy)||1;
-   const size=1.5*Math.min(26,scale*.44),ux=dx/length,uy=dy/length,px=-uy,py=ux;
-   const mid={x:target.x-ux*size,y:target.y-uy*size};
+   const size=Math.max(10,1.5*Math.min(26,scale*.44)),ux=dx/length,uy=dy/length,px=-uy,py=ux;
+   // The departure marker survives automatic selection of the next home unit.
+   // Both ends stay local to their province; there is no transatlantic line.
+   const markers=[{x:target.x-ux*size,y:target.y-uy*size}];
+   if(length>size*5)markers.push({x:origin.x+ux*size*1.5,y:origin.y+uy*size*1.5});
+   for(const mid of markers){
+   if(mid.x< -size*2||mid.x>w+size*2||mid.y< -size*2||mid.y>h+size*2)continue;
    const at=(along,across)=>({x:mid.x+ux*along+px*across,y:mid.y+uy*along+py*across});
    const outline=[at(-size*.9,-size*.16),at(size*.25,-size*.16),at(size*.25,-size*.48),at(size,0),at(size*.25,size*.48),at(size*.25,size*.16),at(-size*.9,size*.16),at(-size*.78,0)];
    ctx.save();ctx.lineJoin='round';ctx.beginPath();outline.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();
@@ -200,6 +212,7 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
    if(scale>=26)drawMilitarySprite(ctx,troops,group.units[0].type,mid.x,mid.y-size+7,27);
    if(scale>=26){ctx.font='600 11px Georgia';ctx.textAlign='center';ctx.fillStyle='#e9dfbf';ctx.strokeStyle='#394036';ctx.lineWidth=2;ctx.strokeText(group.units.length,mid.x,mid.y+size*.78);ctx.fillText(group.units.length,mid.x,mid.y+size*.78);}
    ctx.restore();attackHits.push({points:outline,mid,units:group.units.map(u=>u.id)});
+   }
   }
   // One selectable figure per friendly garrison; never reveal enemy rosters.
   const garrisons=new Map();for(const u of s.armies.filter(u=>u.owner===s.player&&u.hp>0)){const group=garrisons.get(u.province)??[];group.push(u);garrisons.set(u.province,group);}

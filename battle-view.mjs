@@ -21,7 +21,7 @@ function outcomeText(army){
 
 // Campaign-independent component. Caller owns persistence and outcome handling.
 export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},automated=false,nationColors={},nativeOwners=[],scenery=null}){
- let state=structuredClone(battle),selected=null,size=80,timer=null,disposed=false,finished=false,error='',terrainVisible=false,playing=false,effects=null;
+ let state=structuredClone(battle),selected=null,size=80,timer=null,disposed=false,finished=false,error='',terrainVisible=false,playing=false,effects=null,autoBattle=false;
  const side=[state.attacker,state.defender].indexOf(player);
  if(side<0)throw Error('Player is not part of the battle');
  const enemy=side===0?state.defender:state.attacker;
@@ -29,7 +29,12 @@ export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},
  const attackConfirmation=createAttackConfirmation();
  selected=state.units.find(u=>u.side===side&&!u.emplaced&&u.tile!==null&&u.hp>0)?.id??null;
  root.classList.add('battle-view');
- const editable=()=>!playing&&!attackConfirmation.isOpen()&&!automated&&(state.phase==='deployment'?!state.ready[side]:state.phase==='combat'&&state.activeSide===side&&!state.retreating?.[side]);
+ // Keep these DOM nodes stable while quick AI steps repaint the battlefield.
+ // Otherwise a pointer press could lose its button before the click is released.
+ const autoControls=document.createElement('div');autoControls.className='battle-automation';
+ autoControls.innerHTML='<button data-do="auto" aria-pressed="false" title="Let the AI command both armies quickly. Stop to resume your orders.">Auto battle</button><button data-do="retreat" title="All mobile regiments use their remaining movement to escape. Enemy fire still applies.">Flee all</button>';
+ const fast=()=>autoBattle||state.retreating?.[side];
+ const editable=()=>!autoBattle&&!playing&&!attackConfirmation.isOpen()&&!automated&&(state.phase==='deployment'?!state.ready[side]:state.phase==='combat'&&state.activeSide===side&&!state.retreating?.[side]);
  function requestAttack(action,target){
   clearTimeout(timer);
   attackConfirmation.request({target,onConfirm:()=>dispatch(action),onCancel:schedule});
@@ -37,10 +42,10 @@ export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},
  function dispatch(action,nation=player){
   if(disposed||playing)return;
   const previous=state;let visual=null;
-  try{state=battleCommand(state,nation,action);visual=battleVisualEvent(previous,state,action);error='';onChange(structuredClone(state));
+  try{state=battleCommand(state,nation,action);visual=fast()?null:battleVisualEvent(previous,state,action);error='';onChange(structuredClone(state));
    if(state.phase==='combat'&&state.activeSide===side&&!regimentCanAct(state,state.units.find(u=>u.id===selected)))selected=state.units.find(u=>u.side===side&&regimentCanAct(state,u))?.id??selected;
   }
-  catch(e){error=e.message;}
+  catch(e){error=e.message;autoBattle=false;render();return;}
   if(visual?.length&&!document.hidden){
    playing=true;effects=new AbortController();render(previous);
    playBattleEffect(root,visual,{signal:effects.signal,nativeOwners}).catch(e=>{error='Animation skipped; battle progress is saved.';console.error(e);}).finally(()=>{
@@ -60,9 +65,9 @@ export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},
    const active=state.activeSide===0?state.attacker:state.defender;
    timer=setTimeout(()=>dispatch({type:'endTurn'},active),80);return;
   }
-  if(!automated&&(state.phase==='deployment'&&!state.ready[side]||state.phase==='combat'&&state.activeSide===side&&!state.retreating?.[side]))return;
-  const nation=automated?(state.phase==='deployment'?(state.ready[0]?state.defender:state.attacker):state.activeSide===0?state.attacker:state.defender):state.phase==='combat'&&state.activeSide===side?player:enemy;
-  const action=chooseBattleAction(state,nation);if(action)timer=setTimeout(()=>dispatch(action,nation),80);
+  if(!automated&&!autoBattle&&(state.phase==='deployment'&&!state.ready[side]||state.phase==='combat'&&state.activeSide===side&&!state.retreating?.[side]))return;
+  const nation=automated||autoBattle?(state.phase==='deployment'?(state.ready[0]?state.defender:state.attacker):state.activeSide===0?state.attacker:state.defender):state.phase==='combat'&&state.activeSide===side?player:enemy;
+  const action=chooseBattleAction(state,nation);if(action)timer=setTimeout(()=>dispatch(action,nation),fast()?35:80);
  }
  function render(display=state){
   const state=display;root.setAttribute('aria-busy',String(playing));
@@ -88,20 +93,43 @@ export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},
    const label=occupant?`${nameOf(occupant.owner)} ${unitName(occupant)}, health ${occupant.hp}, morale ${occupant.effective}`:`${fortLabel||'Ground'}${bombard?', bombard here':''}${deploy.has(tile)?', deploy here':reachable.has(tile)?', reachable':''}`;
    tiles+=`<button class="battle-tile terrain-${terrain} ${occupant?(isOwn?'friendly':'hostile'):''} ${occupant?.done?'spent':''} ${occupant?.hp<=33?'critical':occupant?.hp<=66?'wounded':''} ${occupant?.effective<=33&&occupant?.state===0?'wavering':''} ${occupant?.state===1?'broken':''} ${selected===occupant?.id?'selected':''} ${deploy.has(tile)||reachable.has(tile)?'reachable':''} ${canAttack||bombard?'target':''} ${wall?(health?'wall':'breach'):''} ${gate?'gate':''}" data-tile="${tile}" aria-label="${escape(label+', '+terrainLabel)}" style="left:${x*size+(y%2)*size/2}px;top:${y*size*.86}px;width:${size}px;height:${size}px;--ground-tone:${(tile*17%7)/100};--nation-color:${safeColor};--facing:${occupant?.side===1?-1:1}"><svg class="battle-cell" viewBox="0 0 100 116" preserveAspectRatio="none" aria-hidden="true"><path d="M50 1 99 29 99 87 50 115 1 87 1 29Z"/></svg>${wall?battleWallArt({health,gate,level:state.fortification.level,tower:[1,13].includes(y)}):battleTerrainArt(terrain,tile)}${occupant?`${battleFormation(occupant.type,nativeOwners.includes(occupant.owner))}<span class="battle-pennant" aria-hidden="true"></span><span class="unit-caption">${escape(unitName(occupant).split(' ').map(s=>s.slice(0,2)).join('').slice(0,4))}</span><i class="battle-health ${healthBand(occupant.hp)}" style="--health:${occupant.hp}%" aria-hidden="true"></i><i class="battle-morale" style="--morale:${occupant.effective}%" aria-hidden="true"></i>`:wall?`<span class="wall-label">${health?gate?'Gate':'Wall':'Breach'}</span><small>${health}</small>`:terrain===4?'×':terrain?`<small>${cost/10}${[1,2].includes(terrain)?' C':''}</small>`:''}</button>`;
   }
-  root.innerHTML=`<header><strong>${escape(title)}</strong><span>${escape(nameOf(player))} · ${own.filter(u=>u.tile!==null&&!u.emplaced).length} deployed / ${state.limits[side]}</span></header>
+  const markup=`<header><strong>${escape(title)}</strong><span>${escape(nameOf(player))} · ${own.filter(u=>u.tile!==null&&!u.emplaced).length} deployed / ${state.limits[side]}</span></header>
    ${result?`<section class="battle-result" aria-label="Battle result">${state.outcomeReason==='timeLimit'?'<p>Time has run out. The defender holds the province.</p>':''}${Object.entries(result.armies).map(([nation,army])=>`<p>${escape(nameOf(nation))}: ${outcomeText(army)}</p>`).join('')}${result.fortBefore?`<p>Fort: level ${result.fortBefore} to ${result.fortAfter}${result.fortReduced?' (reduced)':' (unchanged)'}</p>`:''}</section>`:''}
    <div class="battle-tools"><button data-do="overview">Overview</button><button data-do="focus">Selected</button><button data-do="zoom">${size<48?'Local view':'Zoom out'}</button><button data-do="terrain" aria-pressed="${terrainVisible}">Terrain</button>${playing?'<button data-do="skip">Skip animation</button>':''}</div><span class="battle-announcement" role="status" aria-live="polite"></span>
    <div class="battle-viewport" aria-label="Battlefield; drag to pan"><div class="battle-stage landscape-${['sand','tundra','marsh'].includes(scenery?.tone)?scenery.tone:'grass'} ${size<48?'overview-stage':'local-stage'}" style="--surround:${size*.9}px;width:${(state.activeWidth+2.3)*size}px">${battleSceneryMarkup(scenery,size)}<div class="battle-board ${size<48?'overview':'local'} ${terrainVisible?'show-terrain':''}" style="width:${(state.activeWidth+.5)*size}px;height:${state.height*size*.86+size}px">${battleFortConnections(state,size)}${tiles}</div></div></div>
    <div class="battle-command"><div class="battle-detail" aria-live="polite">${unit?`<strong>${escape(unitName(unit))} · ${escape(nameOf(unit.owner))}</strong><div class="battle-condition"><span>Health <b>${unit.hp}</b><i class="battle-health ${healthBand(unit.hp)}" style="--health:${unit.hp}%"></i></span><span>Morale <b>${unit.effective}</b><i style="--value:${unit.effective}%"></i></span></div><p>${unit.state===1?'Broken':unit.escaped?'Escaped':unit.surrendered?'Surrendered':unit.state===3?'Destroyed':unit.tile===null?'Reserve':state.phase==='finished'?'On field':unit.done?'Done':`Move ${Number((unit.moveLeft??regimentMoveAllowance(unit)).toFixed(1))} · ${unit.fireReady?'Shot ready':'Fired'}`}</p><p>Ranged ${regimentStats(unit).firepower} · Melee ${regimentStats(unit).melee} · Range ${regimentRange(unit)}${unit.emplaced?' · Emplaced (immobile)':''}</p>`:'Select a regiment below, then tap a highlighted tile.'}</div>
    <div class="battle-roster" aria-label="Your regiments">${own.map(u=>`<button data-unit="${escape(u.id)}" aria-pressed="${u.id===selected}">${militaryPortrait(u.type,nativeOwners.includes(u.owner))}${escape(unitName(u))}<small>${u.surrendered?'Surrendered':u.escaped?'Escaped':u.state===3?'Lost':u.tile===null?'Reserve':u.state===1?'Broken':u.done?'Done':u.hp+' health'}</small></button>`).join('')}</div>
-   <div class="battle-actions">${state.phase==='deployment'?`<button data-do="undeploy" ${!editable()||!mine||unit?.emplaced||unit?.tile===null?'disabled':''}>Undeploy</button><button data-do="ready" ${!editable()||!own.some(u=>u.tile!==null)?'disabled':''}>Ready</button>`:state.phase==='combat'?`<button data-do="done" ${!canAct?'disabled':''}>End unit turn</button><button data-do="rally" ${!canAct||unit.type!=='general'?'disabled':''}>Rally</button><button data-do="endTurn" ${!editable()?'disabled':''}>End army turn</button><button data-do="retreat" title="Withdraw toward the edge; enemy fire can still hit retreating troops." ${!editable()?'disabled':''}>Retreat army</button>`:''}</div>
-   <p class="battle-hint">${state.phase==='finished'?'Battle complete.':playing?'Playing battle action…':terrainVisible?'Terrain: numbers are movement costs; C marks cover for light infantry. Upper bar is health; lower bar is morale.':size<48?'Overview: tap a tile to zoom in.':editable()?'Drag to pan. Tap highlighted ground to move, outlined enemies to attack, or outlined walls to bombard. Terrain shows movement costs and cover.':state.retreating?.[side]?'Withdrawing to the exit. Enemy fire can still hit retreating troops.':'Opponent is taking its turn.'}</p><p class="battle-error" role="alert">${escape(error)}</p></div>`;
+   <div class="battle-actions"><div class="battle-manual-actions">${state.phase==='deployment'?`<button data-do="undeploy" ${!editable()||!mine||unit?.emplaced||unit?.tile===null?'disabled':''}>Undeploy</button><button data-do="ready" ${!editable()||!own.some(u=>u.tile!==null)?'disabled':''}>Ready</button>`:state.phase==='combat'?`<button data-do="done" ${!canAct?'disabled':''}>End unit turn</button><button data-do="rally" ${!canAct||unit.type!=='general'?'disabled':''}>Rally</button><button data-do="endTurn" ${!editable()?'disabled':''}>End army turn</button>`:''}</div></div>
+   <p class="battle-hint">${state.phase==='finished'?'Battle complete.':autoBattle?'Auto battle — AI commands both armies at fast speed. Stop to resume control.':playing?'Playing battle action…':terrainVisible?'Terrain: numbers are movement costs; C marks cover for light infantry. Upper bar is health; lower bar is morale.':size<48?'Overview: tap a tile to zoom in.':editable()?'Drag to pan. Tap highlighted ground to move, outlined enemies to attack, or outlined walls to bombard. Terrain shows movement costs and cover.':state.retreating?.[side]?'Withdrawing to the exit. Enemy fire can still hit retreating troops.':'Opponent is taking its turn.'}</p><p class="battle-error" role="alert">${escape(error)}</p></div>`;
+  // Preserve the automation row and all its ancestors during AI repaint. A
+  // held mouse/touch click must still release on the original connected button.
+  const command=root.querySelector('.battle-command');
+  if(!command)root.innerHTML=markup;
+  else{
+   const template=document.createElement('template');template.innerHTML=markup;
+   const next=template.content.querySelector('.battle-command');
+   for(const selector of ['.battle-detail','.battle-roster','.battle-manual-actions','.battle-hint','.battle-error'])command.querySelector(selector).replaceWith(next.querySelector(selector));
+   next.remove();for(const child of [...root.children])if(child!==command)child.remove();root.insertBefore(template.content,command);
+  }
+  autoControls.hidden=state.phase!=='combat'||automated;
+  if(state.phase==='combat'&&!automated){
+   const toggle=autoControls.querySelector('[data-do=auto]'),flee=autoControls.querySelector('[data-do=retreat]');
+   toggle.textContent=autoBattle?'Stop auto battle':'Auto battle';toggle.setAttribute('aria-pressed',String(autoBattle));toggle.disabled=!!state.retreating?.[side];
+   flee.textContent=state.retreating?.[side]?'Fleeing…':'Flee all';flee.disabled=playing||state.activeSide!==side||!!state.retreating?.[side];
+   if(!autoControls.isConnected)root.querySelector('.battle-actions').append(autoControls);
+  }
   if(scroll)Object.assign(root.querySelector('.battle-viewport'),{scrollLeft:scroll.left,scrollTop:scroll.top});
   if(!playing&&state.phase==='finished'&&!finished){finished=true;onFinish(structuredClone(state));}
  }
  function click(event){
   const button=event.target.closest('button');if(!button||!root.contains(button)||button.disabled)return;
   if(attackConfirmation.isOpen())return;
+  if(button.dataset.do==='auto'){
+   autoBattle=!autoBattle;clearTimeout(timer);
+   if(playing){effects?.abort();button.textContent=autoBattle?'Stop auto battle':'Auto battle';button.setAttribute('aria-pressed',String(autoBattle));}
+   else{render();schedule();}return;
+  }
+  if(button.dataset.do==='retreat'){autoBattle=false;dispatch({type:'retreat'});return;}
   if(playing){if(button.dataset.do==='skip')effects?.abort();return;}
   if(button.dataset.unit){selected=button.dataset.unit;render();focus(state.units.find(u=>u.id===selected).tile);return;}
   if(button.dataset.tile){

@@ -164,3 +164,21 @@ html[data-loading] #app,html[data-loading] #panel,html[data-loading] #campaignBa
  #cabinetPortrait{grid-row:2/4}#unitQueue{grid-column:2;grid-row:2}#selection{grid-row:3}
 }
 @media(max-height:550px) and (orientation:landscape){#unitOrders{position:sticky;top:0;z-index:4;padding:5px;gap:4px}#unitOrders button{min-height:66px;font-size:10px}}
+
+/* One scroll owner: keep cabinet contents inside its box instead of allowing
+   partially clipped controls to paint underneath the navigation ribbon. */
+#commandCabinet{min-height:0;overscroll-behavior:contain}
+#selection{overflow:visible;flex-shrink:0}
+#toast{pointer-events:none}
+button{touch-action:manipulation}
+button>.royal-icon,button>.royal-icon *{pointer-events:none}
+@media(max-width:849px) and (orientation:portrait){
+ #commandCabinet{grid-template-rows:auto auto auto;align-content:start;overflow:auto;max-height:34dvh;padding-bottom:10px}
+ #cabinetPortrait{min-height:0}
+ #selection{min-width:0;min-height:0}
+}
+.battle-automation{display:flex;gap:8px;flex-basis:100%;grid-column:1/-1}
+.battle-view .battle-automation button{flex:1;min-width:0;min-height:44px;padding:7px 5px;font-size:13px}
+.battle-view .battle-automation [data-do=auto][aria-pressed=true]{background:#e0c589;border-color:#f5dba1;color:#302519}
+.battle-view .battle-automation [data-do=retreat]{margin:0}
+.battle-manual-actions{display:contents}.battle-automation[hidden]{display:none}
