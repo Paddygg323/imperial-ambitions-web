@@ -5,3 +5,5 @@
 .multiplayer-status span{min-width:0}
 @media(max-width:600px){.multiplayer-status{width:100%;top:0}.multiplayer-status small{font-size:11px}}
 .multiplayer-scroll h1{color:#332713}
+body.map-only .multiplayer-status{display:none}
+body.map-only.online-game #app{margin-top:0;height:100dvh}

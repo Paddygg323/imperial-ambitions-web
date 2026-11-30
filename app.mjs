@@ -188,7 +188,7 @@ function workforceSupplyPanel(){
  return html+'</section>';
 }
 function render(){
- if(attentionTurn!==state.turn){attentionTurn=state.turn;setTimeout(()=>selectNextAvailable(false),0);}
+ if(attentionTurn!==state.turn){attentionTurn=state.turn;if(campaignEntered)document.body.classList.add('map-only');setTimeout(()=>selectNextAvailable(false),0);}
  state.nations[state.player].autoProduction??=true;
  $('endTurn').disabled=!!state.outcome;
  const attention=researchAttention(nation()),researchButton=document.querySelector('#navigation [data-panel=research]');researchButton.classList.toggle('needs-attention',!!(attention.idle||attention.unfunded));researchButton.title=attention.idle?`${attention.idle} idle research slots`:attention.unfunded?'Research needs funding':'Research';
@@ -533,7 +533,7 @@ function showTitle(){
 function returnToTitle(){if(multiplayer?.active){multiplayer.open();return;}if(campaignEntered&&!persist())return;showTitle();}
 function enterSoloCampaign(){
  if(!soloAvailable)throw Error('Start a new campaign or load a save first.');
- campaignEntered=true;mainMenu.close();home();render();selectNextAvailable(false);
+ campaignEntered=true;mainMenu.close();document.body.classList.add('map-only');home();render();selectNextAvailable(false);
  if(state.pendingDiplomacy)openPanel('diplomacy');else if(state.market)openPanel('trade');
 }
 function replaceSoloCampaign(next){
@@ -559,7 +559,7 @@ multiplayer=createMultiplayer({
   if(first){soloState=state;battleView?.destroy();battleView=null;$('campaignBattle').hidden=true;}
   campaignEntered=true;mainMenu.close();
   state=v.game;
-  if(first||turnChanged){civilian=null;armySelection=[];fleetSelection=[];armyPlanning=false;fleetPlanning=false;lastMapOrder=null;}
+  if(first||turnChanged){document.body.classList.add('map-only');civilian=null;armySelection=[];fleetSelection=[];armyPlanning=false;fleetPlanning=false;lastMapOrder=null;}
   if(v.phase!=='planning'||v.players.find(p=>p.nation===v.nation).ready){currentPanel=null;$('panel').close();}
   render();if(first){home();selectNextAvailable(false);}
   if(turnChanged&&v.phase==='planning'){selectNextAvailable(false);openPanel('reports');}
