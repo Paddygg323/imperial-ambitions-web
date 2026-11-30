@@ -20,7 +20,8 @@ function outcomeText(army){
 }
 
 // Campaign-independent component. Caller owns persistence and outcome handling.
-export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},automated=false,nationColors={},nativeOwners=[],scenery=null}){
+export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},automated=false,nationColors={},nativeOwners=[],scenery=null,network=null}){
+ let sending=false;
  let state=structuredClone(battle),selected=null,size=80,timer=null,disposed=false,finished=false,error='',terrainVisible=false,playing=false,effects=null,autoBattle=false;
  const side=[state.attacker,state.defender].indexOf(player);
  if(side<0)throw Error('Player is not part of the battle');
@@ -32,19 +33,24 @@ export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},
  // Otherwise a pointer press could lose its button before the click is released.
  const autoControls=document.createElement('div');autoControls.className='battle-automation';
  autoControls.innerHTML='<button data-do="auto" aria-pressed="false" title="Let the AI command both armies quickly. Stop to resume your orders.">Auto battle</button><button data-do="retreat" title="All mobile regiments use their remaining movement to escape. Enemy fire still applies.">Flee all</button>';
+ if(network)autoControls.querySelector('[data-do=auto]').title='Let the AI command your army. The other human keeps control of theirs.';
  const fast=()=>autoBattle||state.retreating?.[side];
- const editable=()=>!autoBattle&&!playing&&!automated&&(state.phase==='deployment'?!state.ready[side]:state.phase==='combat'&&state.activeSide===side&&!state.retreating?.[side]);
- function dispatch(action,nation=player){
-  if(disposed||playing)return;
+ const editable=()=>!sending&&!autoBattle&&!playing&&!automated&&(state.phase==='deployment'?!state.ready[side]:state.phase==='combat'&&state.activeSide===side&&!state.retreating?.[side]);
+ async function dispatch(action,nation=player){
+  if(disposed||playing||sending)return;
   const previous=state;let visual=null;
-  try{state=battleCommand(state,nation,action);visual=fast()?null:battleVisualEvent(previous,state,action);error='';onChange(structuredClone(state));
+  try{if(network){sending=true;render();state=structuredClone(await network.command(action));sending=false;}else state=battleCommand(state,nation,action);visual=fast()?null:battleVisualEvent(previous,state,action);error='';if(!network)onChange(structuredClone(state));
    if(state.phase==='combat'&&state.activeSide===side&&!regimentCanAct(state,state.units.find(u=>u.id===selected)))selected=state.units.find(u=>u.side===side&&regimentCanAct(state,u))?.id??selected;
   }
-  catch(e){error=e.message;autoBattle=false;render();return;}
+  catch(e){sending=false;if(network?.getState?.())state=structuredClone(network.getState());error=e.message;autoBattle=false;render();return;}
+  animateChange(previous,visual);
+ }
+ function animateChange(previous,visual){
+  effects?.abort();playing=false;
   if(visual?.length&&!document.hidden){
-   playing=true;effects=new AbortController();render(previous);
-   playBattleEffect(root,visual,{signal:effects.signal,nativeOwners}).catch(e=>{error='Animation skipped; battle progress is saved.';console.error(e);}).finally(()=>{
-    playing=false;effects=null;if(disposed)return;render();schedule();
+   playing=true;const controller=new AbortController();effects=controller;render(previous);
+   playBattleEffect(root,visual,{signal:controller.signal,nativeOwners}).catch(e=>{error='Animation skipped; battle progress is saved.';console.error(e);}).finally(()=>{
+    if(effects!==controller)return;playing=false;effects=null;if(disposed)return;render();schedule();
    });
   }else{render();schedule();}
  }
@@ -55,7 +61,7 @@ export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},
   viewport.scrollTo({left:rect.left-port.left+viewport.scrollLeft+x-viewport.clientWidth/2+size/2,top:rect.top-port.top+viewport.scrollTop+y-viewport.clientHeight/2+size/2});
  }
  function schedule(){
-  clearTimeout(timer);if(disposed||playing||state.phase==='finished')return;
+  clearTimeout(timer);if(network)return;if(disposed||playing||state.phase==='finished')return;
   if(state.phase==='combat'&&!battleSideCanAct(state)){
    const active=state.activeSide===0?state.attacker:state.defender;
    timer=setTimeout(()=>dispatch({type:'endTurn'},active),80);return;
@@ -95,7 +101,7 @@ export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},
    <div class="battle-command"><div class="battle-detail" aria-live="polite">${unit?`<strong>${escape(unitName(unit))} · ${escape(nameOf(unit.owner))}</strong><div class="battle-condition"><span class="strength-title">Troop strength</span>${strengthBar(unit,{labelled:true})}<div class="strength-legend">${Object.entries(troopStrength(unit)).map(([part,value])=>`<span data-strength-label="${part}">${part==='fighting'?'Fighting':part==='fleeing'?'Fleeing':'Casualties'} <b>${value}%</b></span>`).join('')}</div></div><p>${unit.state===1?'Broken':unit.escaped?'Escaped':unit.surrendered?'Surrendered':unit.state===3?'Destroyed':unit.tile===null?'Reserve':state.phase==='finished'?'On field':unit.done?'Done':`Move ${Number((unit.moveLeft??regimentMoveAllowance(unit)).toFixed(1))} · ${unit.fireReady?'Shot ready':'Fired'}`}</p><p>Ranged ${regimentStats(unit).firepower} · Melee ${regimentStats(unit).melee} · Range ${regimentRange(unit)}${unit.emplaced?' · Emplaced (immobile)':''}</p>`:'Select a regiment below, then tap a highlighted tile.'}</div>
    <div class="battle-roster" aria-label="Your regiments">${own.map(u=>`<button data-unit="${escape(u.id)}" aria-pressed="${u.id===selected}">${militaryPortrait(u.type,nativeOwners.includes(u.owner))}${escape(unitName(u))}<small>${u.surrendered?'Surrendered':u.escaped?'Escaped':u.state===3?'Lost':u.tile===null?'Reserve':u.state===1?'Broken':u.done?'Done':u.hp+' health'}</small></button>`).join('')}</div>
    <div class="battle-actions"><div class="battle-manual-actions">${state.phase==='deployment'?`<button data-do="undeploy" ${!editable()||!mine||unit?.emplaced||unit?.tile===null?'disabled':''}>Undeploy</button><button data-do="ready" ${!editable()||!own.some(u=>u.tile!==null)?'disabled':''}>Ready</button>`:state.phase==='combat'?`<button data-do="done" ${!canAct?'disabled':''}>End unit turn</button><button data-do="rally" ${!canAct||unit.type!=='general'?'disabled':''}>Rally</button><button data-do="endTurn" ${!editable()?'disabled':''}>End army turn</button>`:''}</div></div>
-   <p class="battle-hint">${state.phase==='finished'?'Battle complete.':autoBattle?'Auto battle — AI commands both armies at fast speed. Stop to resume control.':playing?'Playing battle action…':terrainVisible?'Terrain: numbers are movement costs; C marks cover for light infantry. Green: fighting. Yellow: fleeing and rallyable. Red: casualties.':size<48?'Overview: tap a tile to zoom in.':editable()?'Drag to pan. Tap highlighted ground to move, outlined enemies to attack, or outlined walls to bombard. Terrain shows movement costs and cover.':state.retreating?.[side]?'Withdrawing to the exit. Enemy fire can still hit retreating troops.':'Opponent is taking its turn.'}</p><p class="battle-error" role="alert">${escape(error)}</p></div>`;
+   <p class="battle-hint">${state.phase==='finished'?'Battle complete.':autoBattle?(network?'Auto battle — AI commands your army. Stop to resume control.':'Auto battle — AI commands both armies at fast speed. Stop to resume control.'):playing?'Playing battle action…':terrainVisible?'Terrain: numbers are movement costs; C marks cover for light infantry. Green: fighting. Yellow: fleeing and rallyable. Red: casualties.':size<48?'Overview: tap a tile to zoom in.':editable()?'Drag to pan. Tap highlighted ground to move, outlined enemies to attack, or outlined walls to bombard. Terrain shows movement costs and cover.':state.retreating?.[side]?'Withdrawing to the exit. Enemy fire can still hit retreating troops.':'Opponent is taking its turn.'}</p><p class="battle-error" role="alert">${escape(error)}</p></div>`;
   // Preserve the automation row and all its ancestors during AI repaint. A
   // held mouse/touch click must still release on the original connected button.
   const command=root.querySelector('.battle-command');
@@ -119,6 +125,7 @@ export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},
  function click(event){
   const button=event.target.closest('button');if(!button||!root.contains(button)||button.disabled)return;
   if(button.dataset.do==='auto'){
+   if(network){network.auto(!autoBattle).catch(e=>{error=e.message;render();});return;}
    autoBattle=!autoBattle;clearTimeout(timer);
    if(playing){effects?.abort();button.textContent=autoBattle?'Stop auto battle':'Auto battle';button.setAttribute('aria-pressed',String(autoBattle));}
    else{render();schedule();}return;
@@ -153,5 +160,10 @@ export function mountBattle(root,{battle,player,onChange=()=>{},onFinish=()=>{},
   else if(['done','rally','undeploy'].includes(action))dispatch({type:action,unit:selected});
  }
  root.addEventListener('click',click);render();focus(state.units.find(u=>u.id===selected)?.tile??(state.width*8+(side===0?4:state.activeWidth-4)));schedule();
- return {getState:()=>structuredClone(state),destroy(){disposed=true;effects?.abort();clearTimeout(timer);root.removeEventListener('click',click);root.replaceChildren();root.classList.remove('battle-view');root.removeAttribute('aria-busy');}};
+ return {getState:()=>structuredClone(state),update(next,{auto=false}={}){
+  if(!network||disposed||sending)return;
+  if(JSON.stringify(next)===JSON.stringify(state)&&auto===autoBattle)return;
+  const previous=state;state=structuredClone(next);autoBattle=auto;
+  animateChange(previous,fast()?null:battleVisualEvent(previous,state,{type:'network'}));
+ },destroy(){disposed=true;effects?.abort();clearTimeout(timer);root.removeEventListener('click',click);root.replaceChildren();root.classList.remove('battle-view');root.removeAttribute('aria-busy');}};
 }

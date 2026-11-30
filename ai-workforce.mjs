@@ -1,3 +1,4 @@
+import {isHuman,humanPlayers} from './human-players.mjs';
 import {WORKERS,TRAINING,has} from './rules.mjs';
 import {foodNeeds,productionBudget} from './economy.mjs';
 import {advanceQuote} from './material-debt.mjs';
@@ -20,7 +21,7 @@ function trainingCandidate(s,id,network,requireStock){
   if(!has(n,WORKERS[type].tech)||(requireStock&&n.stock[good]<need*2)||incoming[good]+Math.floor(incoming[raw]/2)<need)continue;
   if(n.cash<cost.cash+500)continue;
   const available=productionBudget(n).stock;
-  if(Object.entries(cost.goods).some(([g,q])=>available[g]<q)&&(id===s.player||!advanceQuote(n,cost.goods,available).accepted))continue;
+  if(Object.entries(cost.goods).some(([g,q])=>available[g]<q)&&(isHuman(s,id)||!advanceQuote(n,cost.goods,available).accepted))continue;
   if(Object.entries(cost.workers).some(([kind,q])=>n.workers.filter(w=>w.type===kind&&w.fit).length<q+(kind==='peasant'?4:0)))continue;
   return type;
  }

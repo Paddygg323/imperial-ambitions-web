@@ -1,9 +1,10 @@
+import {isHuman,humanPlayers} from './human-players.mjs';
 import {militaryController} from './province-control.mjs';
 import {armyUpgrade} from './army-upgrade.mjs';
 import {ARMY} from './rules.mjs';
 // Rebuild AI policy; upgrade arithmetic and command are source-audited.
 export function upgradeCandidates(s,id){
- if(id===s.player||!s.nations[id]?.alive)return [];
+ if(isHuman(s,id)||!s.nations[id]?.alive)return [];
  const n=s.nations[id];return s.armies.filter(u=>u.owner===id&&u.hp>=75&&!u.order&&s.provinces.some(p=>p.id===u.province&&militaryController(s,p)===id))
   .map(unit=>({unit,quote:armyUpgrade(n,unit)})).filter(c=>c.quote)
   .sort((a,b)=>(ARMY[b.quote.type].era-ARMY[b.unit.type].era)-(ARMY[a.quote.type].era-ARMY[a.unit.type].era)||(b.unit.experience??0)-(a.unit.experience??0)||a.unit.id.localeCompare(b.unit.id));

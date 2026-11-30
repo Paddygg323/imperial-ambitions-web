@@ -1,3 +1,4 @@
+import {isHuman,humanPlayers} from './human-players.mjs';
 import {campaignPeaceDecision} from './campaign-peace-decision.mjs';
 import {atWar} from './diplomacy.mjs';
 import {clearWarDeclaration} from './war-history.mjs';
@@ -7,14 +8,14 @@ import {NATIONS} from './rules.mjs';
 // Recipient side of50e860 plus independent-country peace transition525d20.
 // Proposer-side alliance promises still require their separate lifecycle.
 export function resolveComputerPeaceOffer(state,proposer,recipient){
- if(recipient===state.player)throw Error('Human peace response required');
+ if(isHuman(state,recipient))throw Error('Human peace response required');
  if(!atWar(state,proposer,recipient))throw Error('Peace offer requires an existing war');
  const decision=campaignPeaceDecision(state,recipient,proposer);
  return applyPeaceResponse(state,proposer,recipient,decision);
 }
 
 export function resolveHumanPeaceOffer(state,proposer,recipient,accept){
- if(recipient!==state.player||!state.nations[recipient]?.alive||!state.nations[proposer]?.alive||typeof accept!=='boolean')throw Error('Explicit human peace response required');
+ if(!isHuman(state,recipient)||!state.nations[recipient]?.alive||!state.nations[proposer]?.alive||typeof accept!=='boolean')throw Error('Explicit human peace response required');
  if(!atWar(state,proposer,recipient))throw Error('Peace offer requires an existing war');
  const allies=(state.alliances??[]).filter(pair=>pair.includes(recipient)).map(pair=>pair.find(id=>id!==recipient));
  const brokenAlliances=accept?NATIONS.map(([id])=>id).filter(id=>state.nations[id]?.alive&&allies.includes(id)&&atWar(state,id,proposer)):[];

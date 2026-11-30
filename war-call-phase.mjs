@@ -1,3 +1,4 @@
+import {isHuman,humanPlayers} from './human-players.mjs';
 import {NATIONS} from './rules.mjs';
 import {atWar,issueDeclarations} from './diplomacy.mjs';
 import {campaignCallToWarDecision} from './campaign-call-to-war-decision.mjs';
@@ -33,7 +34,7 @@ export function advanceWarCalls(s,{evaluate=campaignCallToWarDecision}={}){
  while(s.pendingWarCalls?.length){
   const c=s.pendingWarCalls[0];
   if(!applicable(s,c)){s.pendingWarCalls.shift();continue;}
-  if(c.recipient===s.player)return reports;
+  if(isHuman(s,c.recipient))return reports;
   const decision=evaluate(s,c.recipient,c.ally,c.enemy,{defensive:c.defensive});
   s.pendingWarCalls.shift();reports.push(...applyResponse(s,c,decision),...issueDeclarations(s));
  }
@@ -41,7 +42,7 @@ export function advanceWarCalls(s,{evaluate=campaignCallToWarDecision}={}){
 }
 export function answerWarCall(s,nation,accept){
  const c=s.pendingWarCalls?.[0];
- if(nation!==s.player||c?.recipient!==nation||typeof accept!=='boolean')throw Error('Explicit pending human war response required');
+ if(!isHuman(s,nation)||c?.recipient!==nation||typeof accept!=='boolean')throw Error('Explicit pending human war response required');
  if(!applicable(s,c)){
   s.pendingWarCalls.shift();const report={nation,kind:'diplomacy',warCallExpired:true,text:'This call to war is no longer applicable.'};
   s.reports.push(report);if(s.pendingDiplomacy)s.pendingDiplomacy.reports.push(report);return;

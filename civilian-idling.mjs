@@ -1,3 +1,4 @@
+import {isHuman,humanPlayers} from './human-players.mjs';
 // Original simulation preset initializer5fb541 enables civilian idling for0/1.
 export function civilianIdlingForPreset(difficulty){
  if(!Number.isInteger(difficulty)||difficulty<0||difficulty>4)throw Error('Native difficulty preset required');
@@ -19,9 +20,9 @@ export function civilianIdling({enabled,turn,ai,humans}){
  return enabled&&(turn%5===0||(turn%3===0&&minimum<own));
 }
 export function campaignCivilianIdling(s,nation,{enabled}={}){
- const n=s.nations[nation];if(!n||nation===s.player)throw Error('AI nation required');
+ const n=s.nations[nation];if(!n||isHuman(s,nation))throw Error('AI nation required');
  const types=['peasant','apprentice','journeyman','master'];
  const counts=n=>types.map(type=>n.workers.filter(w=>w.type===type).length);
- const human=s.nations[s.player];
- return civilianIdling({enabled,turn:s.turn,ai:counts(n),humans:human?.alive?[counts(human)]:[]});
+ const humans=humanPlayers(s).map(id=>s.nations[id]).filter(n=>n?.alive).map(counts);
+ return civilianIdling({enabled,turn:s.turn,ai:counts(n),humans});
 }

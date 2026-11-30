@@ -39,7 +39,7 @@ export function conquerProvince(s,province,attacker){
   s.declarations=(s.declarations??[]).filter(o=>o.nation!==defender&&o.target!==defender);
   for(const nation of Object.keys(s.nations))s.reports.push({nation,kind:'elimination',defeated:defender,attacker,province,
    text:`${defender} has been eliminated after losing its capital. Its remaining ${abandoned.length} provinces are in anarchy.`});
-  if(s.player===defender)s.outcome={status:'defeat',reason:'capitalLost',nation:defender,attacker,province,turn:s.turn};
+  if(!s.humanPlayers&&s.player===defender)s.outcome={status:'defeat',reason:'capitalLost',nation:defender,attacker,province,turn:s.turn};
  }
  return {province,attacker,defender,civilianLosses:losses.map(u=>u.id)};
 }

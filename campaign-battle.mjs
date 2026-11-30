@@ -10,7 +10,7 @@ import {planLandAttack,refreshLandAttacks} from './land-attack.mjs';
 
 function completeCombat(s){
  s=refreshLandAttacks(s);
- return s.turnPhase==='combat'&&!s.pendingLandAttacks?.length?finishTurnEconomy(s):s;
+ return !s.deferTurnEconomy&&s.turnPhase==='combat'&&!s.pendingLandAttacks?.length?finishTurnEconomy(s):s;
 }
 
 // Campaign bridge. Battlefield generation and queue ordering are separate.

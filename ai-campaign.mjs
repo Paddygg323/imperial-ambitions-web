@@ -1,3 +1,4 @@
+import {isHuman,humanPlayers} from './human-players.mjs';
 import {militaryController} from './province-control.mjs';
 import {overseasSupplyObjective} from './ai-overseas-supply.mjs';
 // Rebuild campaign policy, not a recovered original AI algorithm. Targets use
@@ -9,7 +10,7 @@ import {ARMY,SHIPS} from './rules.mjs';
 import {transport} from './economy.mjs';
 import {fleetRoute} from './navy.mjs';
 export function campaignObjective(s,id){
- const n=s.nations[id];if(id===s.player||!n?.alive)return null;
+ const n=s.nations[id];if(isHuman(s,id)||!n?.alive)return null;
  const adj=provinceAdjacency(s),owned=s.provinces.filter(p=>militaryController(s,p)===id);
  const tileIndex=new Map(s.tiles.map(t=>[t.id,t])),revealed=new Set(n.revealed??[]),knownCoasts=new Set((s.seas?.zones??[]).flatMap(z=>z.coast.filter(tid=>revealed.has(tid)).map(tid=>tileIndex.get(tid)?.province)));
  const border=s.provinces.filter(p=>militaryController(s,p)!==id&&owned.some(q=>adj[q.id]?.has(p.id)));

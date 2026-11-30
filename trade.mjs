@@ -100,7 +100,7 @@ export function nextOffer(state,market){
  }
  market.complete=true;return null;
 }
-export function acceptOffer(state,market,buyer,quantity,{stop=false}={}){
+export function acceptOffer(state,market,buyer,quantity,{stop=false,advance=true}={}){
  const offer=nextOffer(state,market);
  if(!offer||offer.buyer!==buyer)throw Error('This offer is not addressed to this nation');
  if(!Number.isInteger(quantity)||quantity<0||quantity>offer.maximum)throw Error('Quantity exceeds available goods, cash or cargo');
@@ -119,7 +119,7 @@ export function acceptOffer(state,market,buyer,quantity,{stop=false}={}){
  }
  if(stop)(market.stopped[buyer]??=[]).push(offer.good);
  market.offers[market.index].buyerIndex++;
- return nextOffer(state,market);
+ return advance?nextOffer(state,market):null;
 }
 
 export function deliverTrade(state,nation,report){

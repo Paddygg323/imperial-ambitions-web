@@ -1,3 +1,4 @@
+import {isHuman,humanPlayers} from './human-players.mjs';
 import {tileLabel} from './location-label.mjs';
 import {restoreTribalBattleRules} from './regiment-stats.mjs';
 import {orderMinorJoin,issueMinorJoins,validMinorJoins} from './minor-join-offers.mjs';
@@ -77,7 +78,7 @@ function enlist(n,cost){
  const value=selected.reduce((sum,w)=>sum+(w.fit?WORKERS[w.type].labour:0),0);
  requireRule(productionBudget(n).remaining>=value,'Free the worker from production first');pay(n,cost.goods,cost.cash);n.workers=n.workers.filter(w=>!selected.includes(w));
 }
-export function createGame({player='england',seed=1500,preferenceSeed=Math.floor(Date.now()/1000)>>>0,simpleFood=false,civilianIdling=false,creditDifficulty=2,resourceDifficulty=2,cashDifficulty=2,agricultureDifficulty=2,technologyDifficulty=2,transportModel='legacy'}={}){
+export function createGame({player='england',humanPlayers:humans=null,seed=1500,preferenceSeed=Math.floor(Date.now()/1000)>>>0,simpleFood=false,civilianIdling=false,creditDifficulty=2,resourceDifficulty=2,cashDifficulty=2,agricultureDifficulty=2,technologyDifficulty=2,transportModel='legacy'}={}){
  requireRule(['legacy','ports'].includes(transportModel),'Invalid transport model');
  requireRule(integer(preferenceSeed,0,0xffffffff),'Invalid preference seed');
  requireRule(typeof civilianIdling==='boolean','Invalid civilian idling setting');
@@ -86,16 +87,17 @@ export function createGame({player='england',seed=1500,preferenceSeed=Math.floor
  requireRule(integer(cashDifficulty,0,4),'Invalid cash difficulty');
  requireRule(integer(agricultureDifficulty,0,4)&&integer(technologyDifficulty,0,4),'Invalid starting technology setting');
  requireRule(integer(creditDifficulty,0,4),'Invalid credit difficulty');
+ requireRule(humans===null||Array.isArray(humans)&&humans.length>=2&&humans.length<=6&&new Set(humans).size===humans.length&&humans.includes(player)&&humans.every(id=>NATIONS.some(n=>n[0]===id)),'Invalid human nations');
  const world=createHistoricalGameplayMap(seed);
  const s={schema:SCHEMA,civilianIdling,creditDifficulty,resourceDifficulty,cashDifficulty,agricultureDifficulty,technologyDifficulty,year:1500,turn:0,seed:seed>>>0,sequence:1,player,...world,nations:{},civilians:[],armies:[],ships:[],construction:[],reports:[],winner:null};
  // Native simulation+128 initializes from time(NULL), independently of map RNG.
- s.preferenceSeed=preferenceSeed;
+ s.preferenceSeed=preferenceSeed;if(humans)s.humanPlayers=[...humans];
  if(transportModel==='ports')s.transportModel='ports';
  const ix=worldIndex(s);
  for(const [id,name,color] of NATIONS){
   const capital=s.provinces.find(p=>p.owner===id&&p.capital).town;
-  const stock=startingStock({difficulty:resourceDifficulty,human:id===player});
-  const n=s.nations[id]={id,name,color,capital,cash:startingCash({difficulty:cashDifficulty,human:id===player}),finance:initialCredit(creditDifficulty),gdp:0,lastConsumption:emptyGoods(),stock,workers:Object.entries(STARTING_WORKERS).flatMap(([type,count])=>Array.from({length:count},()=>worker(s,type))),known:startingTechnology({agriculture:agricultureDifficulty,technology:technologyDifficulty,human:id===player}),...(id===player?{}:{ministers:historicalMinisters(id),warSupport:1}),projects:[],goal:null,orders:orders(),simpleFood,simpleLuxuries:false,alive:true};
+  const stock=startingStock({difficulty:resourceDifficulty,human:isHuman(s,id)});
+  const n=s.nations[id]={id,name,color,capital,cash:startingCash({difficulty:cashDifficulty,human:isHuman(s,id)}),finance:initialCredit(creditDifficulty),gdp:0,lastConsumption:emptyGoods(),stock,workers:Object.entries(STARTING_WORKERS).flatMap(([type,count])=>Array.from({length:count},()=>worker(s,type))),known:startingTechnology({agriculture:agricultureDifficulty,technology:technologyDifficulty,human:isHuman(s,id)}),...(isHuman(s,id)?{}:{ministers:historicalMinisters(id),warSupport:1}),projects:[],goal:null,orders:orders(),simpleFood,simpleLuxuries:false,alive:true};
   n.cityForecast=initialCityForecast();
   n.interiorPlanning=initialInteriorPlanning();
   n.revealed=s.tiles.filter(t=>s.provinces.find(p=>p.id===t.province)?.old).map(t=>t.id);n.prospected=[];n.seenSea=[];
@@ -103,7 +105,7 @@ export function createGame({player='england',seed=1500,preferenceSeed=Math.floor
   developCapitalStart(n,home,ix);
   for(const {type,tile} of startingCivilianTiles(s,id))s.civilians.push({id:nextId(s,'c'),owner:id,type,tile,order:null,sleep:false});
   // Original InitialMilitia normal army setting2: capital only, defending.
-  const startingArmy=id===player?['arquebusier','knight','pikeman']:['pikeman','knight','arquebusier'];
+  const startingArmy=isHuman(s,id)?['arquebusier','knight','pikeman']:['pikeman','knight','arquebusier'];
   for(const type of startingArmy)s.armies.push({id:nextId(s,'a'),owner:id,type,province:home.province,hp:100,experience:0,defending:true,order:null});
   // Original capital fleet grant4feb8c: three carracks, first two defending.
   for(let i=0;i<3;i++)s.ships.push({id:nextId(s,'s'),owner:id,type:'carrack',cargo:SHIPS.carrack.cargo,location:'home',hp:SHIPS.carrack.hull,order:null,sleep:i<2});
@@ -196,7 +198,7 @@ export function command(state,id,action){
   const rank=['peasant','apprentice','journeyman','master'].indexOf(action.worker);
   requireRule(rank>0&&has(n,WORKERS[action.worker].tech),'Training technology is not available');
   if(action.materialAdvance){
-   requireRule(id!==s.player,'Material advances are an AI planning rule');
+   requireRule(!isHuman(s,id),'Material advances are an AI planning rule');
    requireRule(!s.construction.some(c=>c.owner===id&&c.kind==='worker'&&c.type===action.worker),'Training already queued');
    advanceMaterials(n,TRAINING[rank].goods,productionBudget(n).stock);
   }
@@ -320,14 +322,14 @@ function advanceResearch(s,n,report){
  }
 }
 
-function advanceMarket(s){
- for(let offer=nextOffer(s,s.market);offer&&offer.buyer!==s.player;offer=nextOffer(s,s.market)){
+export function advanceMarket(s){
+ for(let offer=nextOffer(s,s.market);offer&&!isHuman(s,offer.buyer);offer=nextOffer(s,s.market)){
   if(offer.riches||s.minors?.[offer.buyer]){acceptOffer(s,s.market,offer.buyer,offer.maximum);continue;}
   const n=s.nations[offer.buyer],desired=['lumber','castIron','fabric'].includes(offer.good)?10:6;
   acceptOffer(s,s.market,offer.buyer,Math.min(offer.maximum,Math.max(0,desired-n.stock[offer.good]-(s.market.inTransit??[]).filter(c=>c.buyer===offer.buyer&&c.good===offer.good).reduce((q,c)=>q+c.quantity,0))));
  }
 }
-export function beginTurn(state){
+export function beginTurn(state,{beforeMarket=false}={}){
  let s=structuredClone(state);requireRule(!s.winner&&!s.outcome,'Campaign has ended');
  requireRule(!s.turnPhase&&!s.pendingLandAttacks?.length,'Resolve pending battles before advancing the campaign');
  if(s.market)return s;
@@ -353,7 +355,8 @@ export function beginTurn(state){
  const diplomacy=s.pendingDiplomacy.reports;delete s.pendingDiplomacy;
  if(checkCampaignVictory(s)){s.reports.push(...diplomacy);return s;}
  for(const n of Object.values(s.nations))if(n.alive)n.income=emptyIncome();
- for(const [id,n] of Object.entries(s.nations))if(id!==s.player&&n.alive){s=planMilitary(s,id,command);s=planMerchants(s,id,command);s=planInvasionFleets(s,id,command);s=planExploration(s,id,command);s=planEconomy(s,id,command);s=planCampaignDeclaration(s,id,command);}
+ for(const [id,n] of Object.entries(s.nations))if(!isHuman(s,id)&&n.alive){s=planMilitary(s,id,command);s=planMerchants(s,id,command);s=planInvasionFleets(s,id,command);s=planExploration(s,id,command);s=planEconomy(s,id,command);s=planCampaignDeclaration(s,id,command);}
+ if(beforeMarket){s.reports=[...diplomacy];return s;}
  s.market=openMarket(s);s.market.diplomacy=diplomacy;advanceMarket(s);return s;
 }
 export function resolveTurn(state){
@@ -437,6 +440,7 @@ export function loadGame(text){requireRule(typeof text==='string'&&text.length<8
  // turn resolves, including for older saves with previously uncharted positions.
  return s;}
 export function validateGame(s){
+ requireRule(s?.humanPlayers===undefined||Array.isArray(s.humanPlayers)&&s.humanPlayers.length>=2&&s.humanPlayers.length<=6&&new Set(s.humanPlayers).size===s.humanPlayers.length&&s.humanPlayers.includes(s.player)&&s.humanPlayers.every(id=>s.nations?.[id]),'Invalid human nations');
  requireRule(validDiplomaticAid(s),'Invalid diplomatic aid or pacts');
  requireRule(s.transportModel===undefined||s.transportModel==='ports','Invalid transport model');
  if(s.transportModel==='ports')requireRule(Object.values(s.nations??{}).every(n=>n.transportAssignments&&validTransportAssignments(n)),'Port shipping requires saved assignments');
@@ -473,8 +477,8 @@ export function validateGame(s){
   const seen=new Set();for(const o of s.peaceOffers){const key=o?.nation+':'+o?.target;requireRule(o&&s.nations[o.nation]&&o.nation!==o.target&&typeof o.target==='string'&&(s.nations[o.target]?true:s.provinces.some(p=>p.old&&p.owner===o.target))&&!seen.has(key),'Invalid peace offer');seen.add(key);}
  }
  if(s.incomingPeace!==undefined){
-  requireRule(Array.isArray(s.incomingPeace)&&s.incomingPeace.length<=5,'Invalid incoming peace offers');
-  const seen=new Set();for(const o of s.incomingPeace){requireRule(o&&o.target===s.player&&o.proposer!==s.player&&s.nations[o.proposer]&&integer(o.turn,0,s.turn)&&!seen.has(o.proposer),'Invalid incoming peace offer');seen.add(o.proposer);}
+  requireRule(Array.isArray(s.incomingPeace)&&s.incomingPeace.length<=(s.humanPlayers?30:5),'Invalid incoming peace offers');
+  const seen=new Set();for(const o of s.incomingPeace){requireRule(o&&isHuman(s,o.target)&&o.proposer!==o.target&&s.nations[o.proposer]&&integer(o.turn,0,s.turn)&&!seen.has(o.proposer+':'+o.target),'Invalid incoming peace offer');seen.add(o.proposer+':'+o.target);}
  }
  requireRule(validMinorJoins(s),'Invalid minor invitations');
  if(s.diplomaticOffices!==undefined){

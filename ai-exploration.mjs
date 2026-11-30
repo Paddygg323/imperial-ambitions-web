@@ -1,3 +1,4 @@
+import {isHuman,humanPlayers} from './human-players.mjs';
 import {invasionObjective} from './ai-invasion.mjs';
 // Travel to the charted edge, then let end-of-turn observation reveal neighbours.
 // Target selection never inspects hidden coast/resource/owner data.
@@ -7,7 +8,7 @@ import {shipSea,fleetRoute} from './navy.mjs';
 import {portSeas} from './overseas.mjs';
 import {seaKnowledge} from './sea-knowledge.mjs';
 export function explorationOrder(s,id){
- const n=s.nations[id];if(id===s.player||!n?.alive||!s.seas)return null;
+ const n=s.nations[id];if(isHuman(s,id)||!n?.alive||!s.seas)return null;
  const landing=invasionObjective(s,id);
  const staging=u=>landing&&s.seas.zones.find(z=>z.id===u.location)?.coast.some(tid=>s.tiles.some(t=>t.id===tid&&t.province===landing.id));
  const idle=s.ships.filter(u=>u.owner===id&&!staging(u)&&SHIPS[u.type].category>=2&&!u.order&&u.hp>=SHIPS[u.type].hull*.75);

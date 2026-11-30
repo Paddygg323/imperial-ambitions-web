@@ -1,3 +1,4 @@
+import {isHuman,humanPlayers} from './human-players.mjs';
 import {campaignObjective} from './ai-campaign.mjs';
 
 import {ARMY,TECHS,availableTech,goalPath,unitAvailable} from './rules.mjs';
@@ -5,7 +6,7 @@ import {ARMY,TECHS,availableTech,goalPath,unitAvailable} from './rules.mjs';
 // human goals or cancel invested projects. Roads precede first army upgrades;
 // expanded research capacity and steel precede later military generations.
 export function nextResearchGoal(s,id){
- const n=s.nations[id];if(id===s.player)return n.goal;
+ const n=s.nations[id];if(isHuman(s,id))return n.goal;
  const target=campaignObjective(s,id),fort=target?.fort>0?target:null;
  if(fort){
   const usable=d=>[8,9].includes(d.category)&&(d.range>=7+fort.fort||fort.fort===1&&d.category===8&&d.range>=7);

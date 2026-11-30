@@ -1,3 +1,4 @@
+import {isHuman,humanPlayers} from './human-players.mjs';
 import {militaryController} from './province-control.mjs';
 import {siegePlan,siegeReady} from './ai-siege.mjs';
 import {invasionCapacity} from './beachhead.mjs';
@@ -15,7 +16,7 @@ const objectiveFor=campaignObjective;
 const siegeGuns=p=>p?.fort>0?Math.max(2,p.fort+1):0;
 const artillery=d=>d.category===8||d.category===9;
 export function garrisonReserve(s,id){
- if(id===s.player)return {};
+ if(isHuman(s,id))return {};
  const capital=s.tiles.find(t=>t.id===s.nations[id]?.capital)?.province;
  const count=s.armies.filter(u=>u.owner===id&&u.hp>0&&u.order?.job!=='attack'&&(u.order?.job==='deploy'?u.order.province:u.province)===capital).length+s.construction.filter(c=>c.owner===id&&c.kind==='army').length;
  const reserve=count<2?{fabric:6,castIron:6,lumber:6}:{};
@@ -24,7 +25,7 @@ export function garrisonReserve(s,id){
  return reserve;
 }
 export function planMilitary(original,id,apply){
- if(id===original.player||!original.nations[id]?.alive)return original;
+ if(isHuman(original,id)||!original.nations[id]?.alive)return original;
  let s=planArmyUpgrades(original,id,apply);
  const act=action=>{try{s=apply(s,id,action);return true;}catch{return false;}};
  const owned=s.provinces.filter(p=>militaryController(s,p)===id),adj=provinceAdjacency(s);

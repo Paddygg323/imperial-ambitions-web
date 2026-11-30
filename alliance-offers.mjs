@@ -1,3 +1,4 @@
+import {isHuman,humanPlayers} from './human-players.mjs';
 import {NATIONS} from './rules.mjs';
 import {atWar} from './diplomacy.mjs';
 import {computerAllianceResponse,allianceAcceptancePlan,recordAllianceTreaty} from './alliance-offer-response.mjs';
@@ -25,8 +26,8 @@ export function issueAllianceOffers(s){
  for(const {nation:proposer,target:recipient} of offers){
   const reciprocal=offers.some(o=>o.nation===recipient&&o.target===proposer);
   if(!parties(s,proposer,recipient)||atWar(s,proposer,recipient)||allied(s,proposer,recipient)&&!reciprocal)continue;
-  if(recipient===s.player&&!reciprocal){
-   if(!(s.incomingAlliances??[]).some(o=>o.proposer===proposer))(s.incomingAlliances??=[]).push({proposer,target:recipient,turn:s.turn});
+  if(isHuman(s,recipient)&&!reciprocal){
+   if(!(s.incomingAlliances??[]).some(o=>o.proposer===proposer&&o.target===recipient))(s.incomingAlliances??=[]).push({proposer,target:recipient,turn:s.turn});
   }else{
    const decision=reciprocal?{accepted:true}:computerAllianceResponse(s,recipient,proposer);
    reports.push(...settle(s,proposer,recipient,decision.accepted));
@@ -35,7 +36,7 @@ export function issueAllianceOffers(s){
  s.allianceOffers=[];return reports;
 }
 export function answerAlliance(s,nation,proposer,accept){
- if(nation!==s.player||typeof accept!=='boolean')throw Error('Explicit human alliance response required');
+ if(!isHuman(s,nation)||typeof accept!=='boolean')throw Error('Explicit human alliance response required');
  const offer=(s.incomingAlliances??[]).find(o=>o.proposer===proposer&&o.target===nation);
  if(!offer)throw Error('No pending alliance offer');
  let reports;
@@ -47,10 +48,10 @@ export function validAllianceOffers(s){
  const distinct=(a,b)=>a!==b&&!!s.nations[a]&&!!s.nations[b];
  for(const [field,incoming] of [['allianceOffers',false],['incomingAlliances',true]]){
   const list=s[field];if(list===undefined)continue;
-  if(!Array.isArray(list)||list.length>(incoming?5:30))return false;
+  if(!Array.isArray(list)||list.length>(incoming&& !s.humanPlayers?5:30))return false;
   const seen=new Set();for(const o of list){
    const a=incoming?o?.proposer:o?.nation,b=o?.target,k=a+':'+b;
-   if(!o||!distinct(a,b)||seen.has(k)||incoming&&(b!==s.player||!Number.isInteger(o.turn)||o.turn<0||o.turn>s.turn))return false;
+   if(!o||!distinct(a,b)||seen.has(k)||incoming&&(!isHuman(s,b)||!Number.isInteger(o.turn)||o.turn<0||o.turn>s.turn))return false;
    seen.add(k);
   }
  }

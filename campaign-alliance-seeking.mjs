@@ -1,3 +1,4 @@
+import {isHuman,humanPlayers} from './human-players.mjs';
 import {NATIONS} from './rules.mjs';
 import {provinceAdjacency} from './world.mjs';
 import {countryIndex,tradeRelation} from './trade-relations.mjs';
@@ -19,7 +20,7 @@ export function computerAlliancePlans(s,{strengths}={}){
  const borders=(a,b)=>s.provinces.some(p=>p.owner===a&&[...(adj[p.id]??[])].some(id=>byId.get(id)?.owner===b));
  const plans=[];
  for(const id of active){
-  if(id===s.player)continue;
+  if(isHuman(s,id))continue;
   const own=countryIndex(id),n=s.nations[id],allies=active.filter(other=>other!==id&&(s.alliances??[]).some(p=>p.includes(id)&&p.includes(other)));
   if(!n.ministers)continue;
   const seek=allianceSeekingThreat({own:rating(id),allies:allies.map(rating),others:active.filter(other=>other!==id).map(other=>({borders:borders(id,other),strength:rating(other)})),threshold:allianceSeekingThreshold(n.ministers.foreign,n.ministers.defence)});
@@ -29,7 +30,7 @@ export function computerAlliancePlans(s,{strengths}={}){
   // This rare address-dependent tie is a documented portability adaptation.
   const ranked=allianceCandidateList({own,turn:s.turn,seed:s.preferenceSeed,mask:4095,present,relations:ids.map(other=>tradeRelation(s,id,other)),recordAddress:0x902000});
   const blocked=present.filter(candidate=>allianceConflictGate({proposer:candidate,recipient:own,wars,present:allPresent}));
-  const target=selectAllianceCandidate({own,turn:s.turn,ranked,allied:allies.map(countryIndex),blocked,human:[countryIndex(s.player)]});
+  const target=selectAllianceCandidate({own,turn:s.turn,ranked,allied:allies.map(countryIndex),blocked,human:humanPlayers(s).map(countryIndex)});
   if(target!==null)plans.push({nation:id,target:ids[target]});
  }
  return plans;

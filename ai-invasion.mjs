@@ -1,4 +1,5 @@
 import {militaryController} from './province-control.mjs';
+import {isHuman} from './human-players.mjs';
 // Rebuild naval campaign policy. Ordinary fleet/army validators remain authoritative.
 import {siegePlan} from './ai-siege.mjs';
 import {campaignObjective} from './ai-campaign.mjs';
@@ -12,7 +13,7 @@ export function invasionObjective(s,id){
 }
 export function invasionHolds(p,s,id){return p?4+(s?siegePlan(s,id,p).count:(p.fort>0?Math.max(2,p.fort+1):0)):0;}
 export function planInvasionFleets(original,id,apply){
- if(original.outcome||original.winner||id===original.player||!original.nations[id]?.alive)return original;
+ if(original.outcome||original.winner||isHuman(original,id)||!original.nations[id]?.alive)return original;
  let s=original;const act=a=>{try{s=apply(s,id,a);return true;}catch{return false;}};
  for(const u of s.ships.filter(u=>u.owner===id&&u.order?.job==='beachhead'&&militaryController(s,s.provinces.find(p=>p.id===u.order.province))===id))act({type:'fleet',ships:[u.id],job:'cancel'});
  const p=invasionObjective(s,id);if(!p)return s;

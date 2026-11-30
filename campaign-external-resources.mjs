@@ -25,6 +25,7 @@ export function campaignExternalResources(s,nation,{seed=s.preferenceSeed}={}){
 
 // Use the same preference inputs as the economic forecast, including saved ties.
 export function campaignFavouredPartner(s,minor){
+ if(s.publicFavouredPartners&&Object.hasOwn(s.publicFavouredPartners,minor))return s.publicFavouredPartners[minor];
  if(!Number.isInteger(s.preferenceSeed))return undefined;
  const index=countryIndex(minor);if(index<6||index>21)return null;
  const {input}=campaignExternalResources(s,s.player),country=input.countries[index-6];

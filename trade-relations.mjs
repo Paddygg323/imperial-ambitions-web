@@ -1,3 +1,4 @@
+import {isHuman,humanPlayers} from './human-players.mjs';
 import {declarationRelations,allianceBreakRelations} from './war-relations.mjs';
 import {europe} from './world.mjs';
 import {startingRelation} from './starting-relations.mjs';
@@ -7,7 +8,7 @@ const tribes=['aztecs','incas','mayas','taino','iroquois','sioux','kwakiutl','ch
 export const countryIndex=id=>historical[id]??(tribes.includes(id)?12+tribes.indexOf(id):-1);
 export function tradeRelation(s,buyer,seller){
  const saved=s.relations?.[buyer]?.[seller];if(saved!==undefined)return saved;
- return startingRelation(countryIndex(buyer),countryIndex(seller),{humans:[countryIndex(s.player)]});
+ return startingRelation(countryIndex(buyer),countryIndex(seller),{humans:humanPlayers(s).map(countryIndex)});
 }
 export function initializeTradeRelations(s){
  const ids=[...Object.keys(s.nations),...Object.keys(s.minors??{})];s.relations??={};

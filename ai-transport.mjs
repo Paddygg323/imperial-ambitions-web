@@ -1,3 +1,4 @@
+import {isHuman,humanPlayers} from './human-players.mjs';
 import {GOODS,RICHES,RECIPES,has} from './rules.mjs';
 import {transport,homeCargo,foodNeeds} from './economy.mjs';
 import {workforceDemand,WORKFORCE_LUXURIES} from './ai-workforce.mjs';
@@ -38,7 +39,7 @@ export function transportPlan(s,id){
  return allocation;
 }
 export function planTransport(s,id,apply){
- if(id===s.player||!s.nations[id]?.alive)return s;
+ if(isHuman(s,id)||!s.nations[id]?.alive)return s;
  if(s.transportModel==='ports'){
   const next=structuredClone(s),plan=campaignShippingPlan(next,id);next.nations[id]=plan.nation;
   for(let g=0;g<28;g++)next.nations[id].orders.transport[NATIVE_GOODS[g]]=plan.nation.transportRoots.reduce((q,root)=>q+(root!==plan.nation.capital&&!plan.nation.transportAssignments[root].automatic?plan.nation.transportAssignments[root].assigned[g]:0),0);

@@ -84,7 +84,7 @@ export function orderFleet(state,id,action){
  const fleet='fleet'+state.sequence++;
  for(const s of ships){s.sleep=false;s.order={job:'sail',fleet,destination,...route};}
 }
-export function resolveFleets(state){
+export function resolveFleets(state,{deferTrade=false}={}){
  // Old saves may contain orders issued by the former uncharted-destination UI.
  // Revalidate before battles or discovery; reject them without moving the fleet.
  for(const ship of state.ships)if(ship.order?.job==='sail'){
@@ -111,8 +111,9 @@ export function resolveFleets(state){
   }
  });
  for(const ship of state.ships)revealAdjacentSeas(state,ship.owner,shipSea(state,ship));
- resolveMerchantTrades(state,fleets,rosters);
+ if(!deferTrade)resolveMerchantTrades(state,fleets,rosters);
  resolveDomesticConvoys(state,fleets,rosters);
+ return {fleets,rosters};
 }
 
 // TNavyMgr::PrepareToCarryOutAllOrders 0x5a0af0 repairs the ship roster

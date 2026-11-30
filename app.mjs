@@ -1,3 +1,4 @@
+import {createMultiplayer} from './multiplayer-client.mjs';
 import {tribalCountries} from './regiment-stats.mjs';
 import {nationEmblem} from './heraldry.mjs';
 import {createAttackConfirmation} from './attack-confirmation.mjs';
@@ -56,11 +57,12 @@ const $=id=>document.getElementById(id), esc=v=>String(v).replace(/[&<>"']/g,c=>
 let state=createGame({transportModel:'ports'}),selected=null,civilian=null,fleetSelection=[],armySelection=[],currentPanel=null,industryTab='production',researchView='available',researchCategory='Show all',researchQuery='',researchLeaf='catalogue',messageTimer;
 const storage=campaignStorage(localStorage,window.AndroidGame),storedCampaign=readStoredCampaign(storage,SAVE,loadGame);
 if(storedCampaign.state)state=storedCampaign.state;
+let multiplayer=null,soloState=null;
 const nation=()=>state.nations[state.player];
 const button=(label,action,args={},disabled=false,pressed=null)=>`<button data-action="${action}" data-args="${esc(JSON.stringify(args))}" ${disabled?'disabled':''} ${pressed===null?'':`aria-pressed="${pressed}"`}>${esc(label)}</button>`;
 const qty=(value,action,args={},maximum=Infinity)=>`<div class="numbers">${button('−',action,{...args,value:value-1},value===0)}<b>${value}</b>${button('+',action,{...args,value:value+1},value>=maximum)}</div>`;
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(messageTimer);messageTimer=setTimeout(()=>$('toast').hidden=true,5000);}
-function persist(){if(storedCampaign.failure)return false;try{storage.setItem(SAVE,saveGame(state));return true;}catch(e){toast('Save failed: '+e.message);return false;}}
+function persist(){if(multiplayer?.active)return true;if(storedCampaign.failure)return false;try{storage.setItem(SAVE,saveGame(state));return true;}catch(e){toast('Save failed: '+e.message);return false;}}
 function exportFile(json,name){if(window.AndroidGame?.exportSave){window.AndroidGame.exportSave(json,name);return;}const url=URL.createObjectURL(new Blob([json],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 let lastMapOrder=null;
 const attackConfirmation=createAttackConfirmation();
@@ -78,7 +80,7 @@ function orderReceipt(){
  const destination=a.province?state.provinces.find(p=>p.id===a.province)?.name:a.tile?tileLabel(state,a.tile):null;
  box.hidden=false;box.innerHTML=`<span><b>${a.job==='attack'?'Attack ordered':a.job==='sail'?'Sailing ordered':nameOf(a.job)+' ordered'}</b><small>${esc(destination??'Fleet mission')} · ${units.length} ${a.type==='army'?(units.length===1?'regiment':'regiments'):a.type==='fleet'?(units.length===1?'ship':'ships'):'civilian'}</small></span>${button('View','viewLastOrder')}${button('Undo','undoLastOrder')}${button('×','dismissOrder')}`;
 }
-function issue(action){state=command(state,state.player,action);persist();
+function issue(action){if(multiplayer?.active)return multiplayer.order(action);state=command(state,state.player,action);persist();
  if(action.type==='civilian'&&!['wake','sleep','wait'].includes(action.job)||action.type==='army'&&['deploy','attack'].includes(action.job)||action.type==='fleet'&&['sail','patrol','blockade','beachhead'].includes(action.job))lastMapOrder={action:structuredClone(action),turn:state.turn};
  render();if(action.type==='civilian'&&action.job!=='wake'||action.type==='army'&&['deploy','attack','done','defend'].includes(action.job)||action.type==='fleet'&&['sail','patrol','blockade','beachhead','defend','wait'].includes(action.job))setTimeout(()=>selectNextAvailable(),0);}
 let diplomacyCountry='france';
@@ -89,7 +91,7 @@ let armyPlanning=false,armyOrderSelected=false;
 let fleetPlanning=false,fleetGroup=[],plannedDestination=null,researchProjectsExpanded=false;
 let attentionTurn=state.turn;
 function selectedGroup(){return selectedUnitGroup(state,{civilian,armySelection,fleetSelection});}
-function wakeSelection(){for(const action of wakeSelectedCommands(state,selectedGroup()))state=command(state,state.player,action);persist();}
+function wakeSelection(){if(multiplayer?.active){for(const a of wakeSelectedCommands(state,selectedGroup()))multiplayer.order(a);return;}for(const action of wakeSelectedCommands(state,selectedGroup()))state=command(state,state.player,action);persist();}
 function controlSelectedUnit(action){
  if(action==='next'){selectNextAvailable(true,true);return;}
  const group=selectedGroup();issue(unitControlCommand(state,group,action));
@@ -133,7 +135,7 @@ const map=createMap($('map'),()=>state,(id,unit,regiments,ships)=>{
 $('mapOnly').onclick=()=>document.body.classList.toggle('map-only');
 function home(){map.focus(nation().capital);selected=nation().capital;map.select(selected);renderSelection();}
 let battleView=null;
-function syncCampaignBattle(){
+function syncCampaignBattle(){if(multiplayer?.active)return;
  if(battleView)return;
  if(!state.activeLandBattle&&!state.pendingLandAttacks?.length){$('campaignBattle').hidden=true;$('app').inert=false;return;}
  closePanel();$('campaignBattle').hidden=false;$('app').inert=true;
@@ -256,6 +258,7 @@ function foreignKnowledge(tech){const sources=technologySources(state,nation(),t
 function openPanel(name){if(name==='diplomacy'&&currentPanel!=='diplomacy'){diplomacyUI.action=null;diplomacyUI.mode='treaties';diplomacyUI.receipt=null;}fleetPlanning=false;if(name==='army'||name==='navy')civilian=null;currentPanel=name;renderPanel();if(!$('panel').open)$('panel').showModal();}
 function closePanel(){if(state.market){openPanel('trade');return;}currentPanel=null;$('panel').close();}
 function advanceCampaignTurn(){
+ if(multiplayer?.active){multiplayer.ready();return;}
  try{
   if(state.turnPhase||state.outcome)return;
   if(state.market){openPanel('trade');return;}
@@ -415,6 +418,7 @@ function renderPanel(){
  }else if(currentPanel==='menu'){
   html='<p class="notice">Single-player development build. Some original-game systems remain unfinished.</p><p>Your campaign is saved on this device. Export a backup before uninstalling, clearing app data or moving to another device. Windows game saves cannot be imported.</p>'+button('Export save','export')+'<h3>Import rebuild save</h3><input type="file" id="importSave" accept="application/json,.json"><h3>New development campaign</h3>'+button('New England campaign','newGame')+'<p>Export your current game before starting again.</p>';
  }
+ if(currentPanel==='menu'){if(multiplayer?.active)html=button('Multiplayer room','multiplayer');else html=button('Multiplayer · play together','multiplayer')+html;}
  $('panelBody').dataset.view=currentPanel;
  disposeDiplomacyViewport();
  $('panelBody').innerHTML=html;
@@ -427,6 +431,7 @@ let pointerStartedOnMap=false;
 document.addEventListener('pointerdown',e=>{pointerStartedOnMap=e.target===$('map');},true);
 document.addEventListener('click',e=>{if(pointerStartedOnMap&&e.detail>0){pointerStartedOnMap=false;return;}const b=e.target.closest('[data-action]');if(!b)return;const a=JSON.parse(b.dataset.args??'{}');try{
  switch(b.dataset.action){
+ case 'multiplayer':closePanel();multiplayer.open();break;
  case 'dismissOrder':lastMapOrder=null;orderReceipt();break;
  case 'viewLastOrder':{if(!lastMapOrder)break;const a=lastMapOrder.action;if(a.type==='army'){const p=state.provinces.find(p=>p.id===a.province);if(p)map.focus(p.town);inspectArmyOrder(a.units);}else if(a.type==='civilian'){civilian=a.unit;armyPlanning=false;armyOrderSelected=false;fleetPlanning=false;const u=state.civilians.find(u=>u.id===a.unit);selected=u.tile;map.focus(selected);map.select(selected);closePanel();renderSelection();}else{civilian=null;armySelection=[];armyPlanning=false;armyOrderSelected=false;fleetPlanning=true;fleetGroup=[...a.ships];fleetSelection=[...a.ships];renderSelection();openPanel('fleet');}break;}
  case 'undoLastOrder':{if(!lastMapOrder)break;const a=lastMapOrder.action;issue(a.type==='civilian'?{type:'cancelCivilian',unit:a.unit}:a.type==='army'?{type:'army',units:a.units,job:'cancel'}:{type:'fleet',ships:a.ships,job:'cancel'});lastMapOrder=null;orderReceipt();break;}
@@ -519,7 +524,23 @@ document.querySelectorAll('[data-panel]').forEach(b=>b.onclick=()=>openPanel(b.d
 
 $('menu').onclick=()=>openPanel('menu');$('closePanel').onclick=closePanel;$('panel').addEventListener('cancel',e=>{if(state.market){e.preventDefault();return;}currentPanel=null;});
 $('home').onclick=home;$('strategic').onclick=()=>map.fit();$('nationView').onclick=()=>map.fitNation();$('zoomIn').onclick=()=>map.zoom(1.25);$('zoomOut').onclick=()=>map.zoom(.8);$('endTurn').onclick=requestCampaignTurn;
+multiplayer=createMultiplayer({
+ onView:(v,{first,turnChanged})=>{
+  if(first)soloState=state;
+  if(!v.game)return;
+  state=v.game;
+  if(first||turnChanged){civilian=null;armySelection=[];fleetSelection=[];armyPlanning=false;fleetPlanning=false;lastMapOrder=null;}
+  if(v.phase!=='planning'||v.players.find(p=>p.nation===v.nation).ready){currentPanel=null;$('panel').close();}
+  render();if(first){home();selectNextAvailable(false);}
+  if(turnChanged&&v.phase==='planning'){selectNextAvailable(false);openPanel('reports');}
+ },
+ onLeave:()=>{state=soloState??storedCampaign.state??createGame({transportModel:'ports'});soloState=null;civilian=null;armySelection=[];fleetSelection=[];armyPlanning=false;fleetPlanning=false;currentPanel=null;$('panel').close();home();render();},
+ onBusy:value=>{$('app').inert=value;$('panel').inert=value;},
+ onOrder:action=>{lastMapOrder={action:structuredClone(action),turn:state.turn};render();if(['civilian','army','fleet'].includes(action.type)&&!['wake','rename','cancel'].includes(action.job))selectNextAvailable();},
+ error:toast
+});
 home();render();selectNextAvailable(false);
+multiplayer.resume();
 if(state.pendingDiplomacy)openPanel('diplomacy');
 else if(state.market)openPanel('trade');
 if(storedCampaign.failure)mountSaveRecovery({failure:storedCampaign.failure,storage,key:SAVE,load:loadGame,serialize:saveGame,create:()=>createGame({transportModel:'ports'}),exportFile});

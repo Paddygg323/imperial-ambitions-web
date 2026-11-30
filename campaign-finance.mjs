@@ -18,6 +18,6 @@ export function settleCampaignFinance(s,id){
   s.construction=s.construction.filter(o=>o.owner!==id);
   s.declarations=(s.declarations??[]).filter(o=>o.nation!==id&&o.target!==id);
   for(const nation of Object.keys(s.nations))s.reports.push({nation,kind:'elimination',defeated:id,text:`${n.name} has gone bankrupt.`});
-  if(id===s.player)s.outcome={status:'defeat',reason:'bankruptcy',nation:id,turn:s.turn};
+  if(!s.humanPlayers&&id===s.player)s.outcome={status:'defeat',reason:'bankruptcy',nation:id,turn:s.turn};
  }
 }

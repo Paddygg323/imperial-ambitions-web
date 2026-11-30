@@ -1,3 +1,4 @@
+import {isHuman,humanPlayers} from './human-players.mjs';
 import {spyInCountry} from './espionage.mjs';
 // Original GetPerTurnResearchGain (0x638710), checked against 59 native cases.
 import {TECHS,has} from './rules.mjs';
@@ -11,7 +12,7 @@ export function researchGain({division,fundingLevel,modifier=100,difficulty=2,kn
 export function fundingStep(tech){return 100*TECHS[tech].division;}
 export function projectGain(state,nation,project,funding=project.funding){
  const others=Object.values(state.nations).filter(n=>n.id!==nation.id&&n.alive&&has(n,project.tech));
- return researchGain({division:TECHS[project.tech].division,fundingLevel:funding/fundingStep(project.tech),modifier:has(nation,'86')?150:has(nation,'35')?122:100,difficulty:nation.id===state.player?(nation.researchDifficulty??2):2,known:others.length,spies:others.filter(n=>spyInCountry(state,nation.id,n.id)).length});
+ return researchGain({division:TECHS[project.tech].division,fundingLevel:funding/fundingStep(project.tech),modifier:has(nation,'86')?150:has(nation,'35')?122:100,difficulty:isHuman(state,nation.id)?(nation.researchDifficulty??2):2,known:others.length,spies:others.filter(n=>spyInCountry(state,nation.id,n.id)).length});
 }
 export function estimatedResearchTurns(state,nation,project){
  const gain=projectGain(state,nation,project);return gain>0?researchEta({progress:project.progress??0,gain}):null;

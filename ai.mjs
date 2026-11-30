@@ -1,3 +1,4 @@
+import {isHuman,humanPlayers} from './human-players.mjs';
 import {refreshInteriorPlanning} from './campaign-interior-planning.mjs';
 import {nativeExportPlan} from './ai-native-exports.mjs';
 import {campaignCivilianIdling} from './civilian-idling.mjs';
@@ -29,7 +30,7 @@ export function planEconomy(original,id,apply){
  const diet=foodNeeds(s,id);
  const sustainable=n.simpleFood?food>diet.total:network.incoming.grain>diet.grain&&network.incoming.meat+network.incoming.fish>diet.protein;
  n=nation();network=transport(s,id);
- const training=workforceTraining(s,id,network);if(training)act({type:'trainWorker',worker:training,materialAdvance:id!==s.player});n=nation();
+ const training=workforceTraining(s,id,network);if(training)act({type:'trainWorker',worker:training,materialAdvance:!isHuman(s,id)});n=nation();
  const luxuries=workforceLuxuryTargets(s,id,network);
  // Reserve labour for current and newly trained workers before other buffers.
  for(const [good,count] of Object.entries(luxuries)){const recipe=RECIPES[good];
@@ -51,11 +52,11 @@ export function planEconomy(original,id,apply){
   if(b.remaining>=2&&Object.entries(RECIPES.woolFabric.input).every(([g,q])=>b.stock[g]>=q))act({type:'production',recipe:'woolFabric',quantity:1});
  }
  for(let pass=0;pass<8;pass++)for(const [recipe,need] of Object.entries(needs))if(nation().orders.production[recipe]<need){const b=productionBudget(nation());if(b.remaining>=2&&Object.entries(RECIPES[recipe].input).every(([g,q])=>b.stock[g]>=q))act({type:'production',recipe,quantity:nation().orders.production[recipe]+1});}
- if(id!==s.player){
+ if(!isHuman(s,id)){
   const extra=exportProduction(nation(),{cargo:transport(s,id).cargoFree,prices:{...INITIAL_PRICES,...s.prices},reserve:exportReserve(nation(),supplyReserve(s,id))});
   for(const [recipe,quantity] of Object.entries(extra))act({type:'production',recipe,quantity:nation().orders.production[recipe]+quantity});
  }
- if(id!==s.player){const goal=nextResearchGoal(s,id);if(goal!==nation().goal)act({type:'researchGoal',tech:goal});}
+ if(!isHuman(s,id)){const goal=nextResearchGoal(s,id);if(goal!==nation().goal)act({type:'researchGoal',tech:goal});}
  else if(!n.goal)act({type:'researchGoal',tech:'45'});
  const path=goalPath(nation().goal??'45');
  for(const tech of availableTech(nation()).sort((a,b)=>Number(path.has(b.id))-Number(path.has(a.id)))){if(nation().projects.length>=researchSlots(nation()))break;if(!nation().projects.some(p=>p.tech===tech.id))act({type:'researchStart',tech:tech.id});}
@@ -64,7 +65,7 @@ export function planEconomy(original,id,apply){
  // Release existing commitments first so reallocating cannot fail on old totals.
  for(const p of projects)act({type:'researchFunding',tech:p.tech,amount:0});
  for(const p of projects)if(funding[p.tech])act({type:'researchFunding',tech:p.tech,amount:funding[p.tech]});
- if(id!==s.player){
+ if(!isHuman(s,id)){
   for(const good of TRADE_GOODS){
    if(nation().orders.trade?.bids.includes(good))act({type:'tradeOrder',good,bid:false});
    if(nation().orders.trade?.offers[good])act({type:'tradeOrder',good,quantity:0});
@@ -92,8 +93,8 @@ export function planEconomy(original,id,apply){
  }
  // Original515c1e..515caa completes economic orders before civilian planning.
  // Read the resulting workers and spendable materials, not the pre-order state.
- if(id===s.player||!campaignCivilianIdling(s,id,{enabled:s.civilianIdling??false})){
-  if(id!==s.player&&s.transportModel==='ports')refreshInteriorPlanning(s,id,{priorities:nation().shippingPriorities});
+ if(isHuman(s,id)||!campaignCivilianIdling(s,id,{enabled:s.civilianIdling??false})){
+  if(!isHuman(s,id)&&s.transportModel==='ports')refreshInteriorPlanning(s,id,{priorities:nation().shippingPriorities});
   n=nation();network=transport(s,id);
   const diet=foodNeeds(s,id);
  // Rebuild industrial buffers: bronze needs both ores; Coal Mining enables
@@ -137,11 +138,11 @@ export function planEconomy(original,id,apply){
  }
  // Civilian construction spends warehouse goods after the initial offer plan.
  // Reconcile offers against remaining stock so those same goods are not sold.
- if(id!==s.player&&s.transportModel==='ports'){
+ if(!isHuman(s,id)&&s.transportModel==='ports'){
   nation().orders.trade??={bids:[],offers:{}};
   const plan=nativeExportPlan(s,id);nation().tradePriceSeed=plan.seed;
   for(const [good,quantity] of Object.entries(plan.offers))act({type:'tradeOrder',good,quantity});
- }else if(id!==s.player){
+ }else if(!isHuman(s,id)){
   const budget=productionBudget(nation()),reserve=exportReserve(nation(),supplyReserve(s,id));
   for(const [good,quantity] of Object.entries(nation().orders.trade.offers)){
    const remaining=Math.max(0,Math.min(quantity,budget.stock[good]-(reserve[good]??6),strategicRawExportLimit(nation(),good,transport(s,id).incoming,reserve)));
