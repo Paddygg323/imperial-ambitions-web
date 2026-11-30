@@ -1,5 +1,5 @@
 /* Presentation only. Painted figures, restrained ground, readable conditions. */
-.battle-view{--health-healthy:#49c16a;--health-wounded:#f4bd38;--health-critical:#e24939;--surrender-outline:#fff;--selected-regiment:#fff2af}
+.battle-view{--strength-fighting:#49c16a;--strength-fleeing:#f4cd38;--strength-casualties:#e24939;--surrender-outline:#fff;--selected-regiment:#fff2af}
 .battle-view .battle-viewport,.battle-view .battle-board{
  background:#7d8a50 url('assets/battle-meadow.png') center/cover;
 }
@@ -38,16 +38,24 @@
 @keyframes bow-draw{0%,100%{transform:rotate(0)}35%{transform:rotate(-4deg) translateX(-2px)}55%{transform:rotate(2deg)}}
 @keyframes volley-recoil{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px) rotate(-3deg)}}
 
-/* Health is one unambiguous value. Morale keeps its separate blue detail bar. */
-.battle-view .battle-health{--health-color:var(--health-healthy);position:relative;display:block;height:8px;border:1px solid #16281a;background:#18281ce8;box-shadow:0 1px 1px #16281a80;border-radius:1px;overflow:hidden}
-.battle-view .battle-health.wounded{--health-color:var(--health-wounded)}
-.battle-view .battle-health.critical{--health-color:var(--health-critical)}
-.battle-health::before{content:'';position:absolute;inset:0 auto 0 0;width:var(--health);background:var(--health-color);box-shadow:inset 0 1px #ffffff80}
-.battle-health::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent 32%,#16281a99 32% 34%,transparent 34% 65%,#16281a99 65% 67%,transparent 67%)}
-.battle-health.critical::before{background:repeating-linear-gradient(130deg,var(--health-color) 0 5px,#b62b25 5px 7px)}
-.battle-view .battle-tile>.battle-health{position:absolute;width:72%;height:7px;bottom:0;z-index:6;background:#18281ce8}
-.battle-view .battle-condition .battle-health{height:8px;margin-top:4px;background:#18281ce8}
-.battle-view .overview .battle-tile>.battle-health{width:90%;height:4px;bottom:-1px;border-width:.5px}
+/* A shared 100% bar: fighting survivors, broken survivors, physical casualties. */
+.battle-view .battle-strength{display:flex;position:relative;height:9px;box-sizing:border-box;border:1px solid #16281a;background:#18281c;box-shadow:0 1px 2px #142619bb;border-radius:1px;overflow:hidden;font-style:normal}
+.battle-strength [data-strength]{display:block;flex:none;height:100%;box-shadow:inset 0 1px #ffffff80}
+.battle-strength [data-strength=fighting]{background:var(--strength-fighting)}
+.battle-strength [data-strength=fleeing]{background:var(--strength-fleeing);background-image:repeating-linear-gradient(135deg,transparent 0 4px,#604d251e 4px 6px)}
+.battle-strength [data-strength=casualties]{background:var(--strength-casualties)}
+.battle-view .battle-tile>.battle-strength{position:absolute;left:17%;width:66%;height:8px;bottom:0;z-index:6}
+.battle-view .overview .battle-tile>.battle-strength{left:5%;width:90%;height:5px;bottom:-1px;border-width:.5px}
+.battle-view .battle-condition{display:block;margin:7px 0}
+.battle-view .battle-condition .strength-title{font:12px Georgia;color:#544b37}
+.battle-view .battle-condition .battle-strength{height:11px;margin-top:4px;width:100%;background:#18281c;border:1px solid #16281a}
+.battle-view .strength-legend{display:flex;justify-content:space-between;gap:8px;margin-top:4px;font:11px Georgia;color:#2e3227}
+.battle-view .strength-legend>span{flex:1}
+.battle-view .strength-legend b{display:block;float:none;margin-top:2px;font-size:12px}
+.strength-legend>span::before{content:'';display:inline-block;width:7px;height:7px;margin-right:3px;border:1px solid #273329}
+.strength-legend [data-strength-label=fighting]::before{background:var(--strength-fighting)}
+.strength-legend [data-strength-label=fleeing]::before{background:var(--strength-fleeing)}
+.strength-legend [data-strength-label=casualties]::before{background:var(--strength-casualties)}
 .battle-view .battle-tile .unit-caption{bottom:9px;font-size:9px;background:#1f302bca;border:0}
 .battle-view .battle-announcement{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 .battle-view[aria-busy=true] .battle-tools button:not([data-do=skip]){opacity:.5}
@@ -92,7 +100,6 @@
 .battle-view .battle-cell{top:-7.333%;bottom:auto;height:114.667%;stroke:#293e326b;stroke-width:1.05}
 .battle-view .painted-cover{mask-image:radial-gradient(ellipse at 50% 52%,#000 42%,#000c 59%,transparent 75%);filter:saturate(.9)}
 .battle-view .battle-tile .unit-caption{display:none}
-.battle-view .battle-tile>.battle-health{width:66%;bottom:0;height:6px;box-shadow:0 1px 2px #142619bb}
 .battle-view .battle-formation{inset:0 0 12px}
 .battle-view .battle-formation::before{left:24%;right:24%;bottom:1%;height:10%;background:#25332080;filter:blur(1px)}
 .battle-view .battle-tile.spent .battle-pennant{opacity:.72;transform:rotate(32deg);transform-origin:8% 100%}
@@ -125,14 +132,8 @@
 @keyframes regiment-hit{0%,100%{transform:translateX(0)}30%{transform:translateX(-3px) rotate(-4deg)}}
 @media(prefers-reduced-motion:reduce){.battle-view .battle-pose,.battle-view .pose-part{animation:none!important;transition:none!important}}
 
-/* Actual-play clarity: health above morale, explicit reactions and gate labels. */
-.battle-view .battle-tile>.battle-health{bottom:4px}
-.battle-view .battle-morale{position:absolute;z-index:6;left:17%;width:66%;height:3px;bottom:0;border:1px solid #1c302d;background:#18281ce8;box-sizing:border-box}
-.battle-view .battle-morale::before{content:'';display:block;height:100%;width:var(--morale);background:#91c6cb}
-.battle-view .wavering .battle-morale::before{background:#f2d187}
+/* Explicit reactions, broken-regiment pennants and gate labels. */
 .battle-view .wavering .battle-pennant{transform:rotate(48deg);transform-origin:8% 100%}
-.battle-view .overview .battle-tile>.battle-health{bottom:3px}
-.battle-view .overview .battle-morale{left:5%;width:90%;height:2px}
 .battle-view .overview .battle-cell{stroke:#253d3260;stroke-width:1}
 .battle-view .gate .wall-label{display:block;opacity:1;color:#fff1c7;background:#433b26dd;padding:1px 4px;border:1px solid #ba9e62;font-weight:bold}
 .battle-view .battle-reaction-label{position:absolute;z-index:42;transform:translate(-50%,-50%);white-space:nowrap;padding:3px 7px;border:1px solid #b8995d;background:#17363eed;color:#fff0c8;font:13px Georgia;box-shadow:0 1px 3px #17272080;pointer-events:none}

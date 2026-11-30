@@ -1,7 +1,7 @@
 import {ARMY} from './rules.mjs';
 import {battleFormation,militaryName} from './military-art.mjs';
 
-export function healthBand(hp){return hp>66?'healthy':hp>33?'wounded':'critical';}
+import {strengthBar,updateStrengthBar} from './battle-strength.mjs';
 export function battleMotion(type){
  const category=ARMY[type]?.category??0;
  return {travel:category>=8?'haul':category>=4?'trot':'march',shot:category>=8?'cannon':type==='bowman'?'arrow':'volley'};
@@ -62,10 +62,10 @@ export async function playBattleEffect(root,events,{signal,nativeOwners=[]}={}){
   const el=node('battle-tile battle-actor');el.dataset.actor=unit.id;el.dataset.motion=battleMotion(unit.type).travel;
   el.classList.toggle('wounded',unit.hp<=66&&unit.hp>33);el.classList.toggle('critical',unit.hp<=33);el.classList.toggle('broken',unit.state===1);el.classList.toggle('wavering',unit.effective<=33&&unit.state===0);
   Object.assign(el.style,{left:p.x+'px',top:p.y+'px',width:p.size+'px',height:p.size+'px'});
-  el.innerHTML=battleFormation(unit.type,nativeOwners.includes(unit.owner))+`<span class="battle-pennant"></span><i class="battle-health ${healthBand(unit.hp)}" style="--health:${unit.hp}%"></i><i class="battle-morale" style="--morale:${unit.effective}%"></i>`;
+  el.innerHTML=battleFormation(unit.type,nativeOwners.includes(unit.owner))+`<span class="battle-pennant"></span>${strengthBar(unit)}`;
   el.style.setProperty('--nation-color',cell(unit.tile)?.style.getPropertyValue('--nation-color')||'#c9b785');
   el.style.setProperty('--facing',unit.side===1?-1:1);el.hp=unit.hp;el.morale=unit.effective;
-  for(const child of cell(unit.tile)?.querySelectorAll('.battle-formation,.battle-pennant,.unit-caption,.battle-health,.battle-morale')??[]){hidden.set(child,child.style.visibility);child.style.visibility='hidden';}
+  for(const child of cell(unit.tile)?.querySelectorAll('.battle-formation,.battle-pennant,.unit-caption,.battle-strength')??[]){hidden.set(child,child.style.visibility);child.style.visibility='hidden';}
   actors.set(unit.id,el);return el;
  }
  function centre(tile){const p=point(tile);return p&&{x:p.x+p.size*.5,y:p.y+p.size*.42,size:p.size};}
@@ -78,8 +78,8 @@ export async function playBattleEffect(root,events,{signal,nativeOwners=[]}={}){
    void animate(label,[{opacity:1,transform:'translate(-50%,0)'},{opacity:0,transform:'translate(-50%,-28px)'}],{duration:650}).then(()=>label.remove());
   }
   const target=event.target&&actor(event.target,event.to);
-  if(target){target.hp=Math.max(0,target.hp-(event.loss??0));const bar=target.querySelector('.battle-health');bar.style.setProperty('--health',target.hp+'%');bar.className='battle-health '+healthBand(target.hp);target.classList.toggle('wounded',target.hp<=66&&target.hp>33);target.classList.toggle('critical',target.hp<=33);
-   target.morale=Math.max(0,target.morale-(event.moraleLoss??0));target.querySelector('.battle-morale')?.style.setProperty('--morale',target.morale+'%');target.classList.toggle('wavering',target.morale<=33);
+  if(target){target.hp=Math.max(0,target.hp-(event.loss??0));target.classList.toggle('wounded',target.hp<=66&&target.hp>33);target.classList.toggle('critical',target.hp<=33);
+   target.morale=Math.max(0,target.morale-(event.moraleLoss??0));updateStrengthBar(target.querySelector('.battle-strength'),{hp:target.hp,effective:target.morale});target.classList.toggle('wavering',target.morale<=33);
    target.classList.add('is-hit');void wait(300).then(()=>target.classList.remove('is-hit'));
   }
   await hit;el.remove();
@@ -133,7 +133,7 @@ export async function playBattleEffect(root,events,{signal,nativeOwners=[]}={}){
     viewport.scrollTo({left:p.x+ox-viewport.clientWidth/2,top:p.y+oy-viewport.clientHeight/2});
    }
    if(event.kind==='surrender'){
-    const el=actor(event.unit,event.from);if(!el)continue;el.classList.add('is-surrendering');el.querySelector('.battle-health')?.remove();el.querySelector('.battle-morale')?.remove();
+    const el=actor(event.unit,event.from);if(!el)continue;el.classList.add('is-surrendering');el.querySelector('.battle-strength')?.remove();
     const p=centre(event.from),flag=flashAt(p,'surrender-flag');
     const announcement=root.querySelector('.battle-announcement');if(announcement)announcement.textContent=militaryName(event.unit.type,nativeOwners.includes(event.unit.owner))+' surrendered';
     if(reduced)await wait(850);else await animate(el,[{opacity:1},{opacity:.35,offset:.25},{opacity:1,offset:.5},{opacity:.45,offset:.75},{opacity:0}],{duration:1100});
