@@ -38,13 +38,12 @@ export function drawMilitarySprite(ctx,image,type,x,y,size){
  return true;
 }
 
-// Small painted formations share the actual regiment's portrait. Numbers of
-// figures are an illustration convention, never a troop-count simulation.
+// One large painted figure represents the entire regiment. Keep the same
+// framing for standing units and temporary movement/attack actors.
 export function battleFormation(type,native=false){
  const category=ARMY[type]?.category??0;
- const positions=category>=8||category===4?[[50,49,95]]:category>=5?[[33,34,73],[66,58,73]]:[[31,29,59],[68,36,59],[48,66,59]];
  // Reuse the same painted source at a fixed scale. Three clipped layers retain
  // the face/body silhouette; only lower-leg rotations change during a stride.
  const portrait=militaryPortrait(type,native),parts=category>=8?portrait:`<span class="pose-part pose-upper">${portrait}</span><span class="pose-part pose-leg-left">${portrait}</span><span class="pose-part pose-leg-right">${portrait}</span>`;
- return `<span class="battle-formation formation-${category}" aria-hidden="true">${positions.map(([x,y,size],i)=>`<span class="formation-figure" style="left:${x}%;top:${y}%;width:${size}%;height:${size}%;--step-delay:${-i*.12}s"><span class="battle-facing"><span class="battle-pose">${parts}</span></span></span>`).join('')}</span>`;
+ return `<span class="battle-formation formation-${category}" aria-hidden="true"><span class="formation-figure" style="left:50%;top:49%;width:95%;height:95%;--step-delay:0s"><span class="battle-facing"><span class="battle-pose">${parts}</span></span></span></span>`;
 }
