@@ -1,4 +1,5 @@
 import {isHuman,humanPlayers} from './human-players.mjs';
+import {planMinorDiplomacy} from './ai-diplomacy.mjs';
 import {tileLabel} from './location-label.mjs';
 import {restoreTribalBattleRules} from './regiment-stats.mjs';
 import {orderMinorJoin,issueMinorJoins,validMinorJoins} from './minor-join-offers.mjs';
@@ -333,7 +334,10 @@ export function beginTurn(state,{beforeMarket=false}={}){
  let s=structuredClone(state);requireRule(!s.winner&&!s.outcome,'Campaign has ended');
  requireRule(!s.turnPhase&&!s.pendingLandAttacks?.length,'Resolve pending battles before advancing the campaign');
  if(s.market)return s;
- if(!s.pendingDiplomacy)s.pendingDiplomacy={turn:s.turn,reports:[],peaceIssued:false,alliancesIssued:false};
+ if(!s.pendingDiplomacy){
+  for(const id of Object.keys(s.nations))s=planMinorDiplomacy(s,id,command);
+  s.pendingDiplomacy={turn:s.turn,reports:[],peaceIssued:false,alliancesIssued:false};
+ }
  // Old saves paused here only after delivering their peace offers.
  if(s.pendingDiplomacy.peaceIssued===undefined)s.pendingDiplomacy.peaceIssued=true;
  s.pendingDiplomacy.reports.push(...advanceWarCalls(s));

@@ -16,13 +16,13 @@ export function newsPriority(r){
  return 2;
 }
 export function publicDiplomacy(r){
- return r.kind==='diplomacy'&&!!(r.office||r.aggressor||r.allianceAccepted||r.allianceBroken||r.peace===true||r.joinedBy||r.warCall);
+ return r.kind==='diplomacy'&&!!(r.office||r.pact||r.aggressor||r.allianceAccepted||r.allianceBroken||r.peace===true||r.joinedBy||r.warCall);
 }
 export function relevantNews(s){
  const important=[],routine=[],seen=new Set();
  for(const r of s.reports){const own=r.nation===s.player,publicEvent=publicDiplomacy(r)||r.public===true;if(!own&&!publicEvent)continue;
   if(newsPriority(r)>=2){if(own)routine.push(r);continue;}
-  const actor=s.nations?.[r.nation]?.name??r.nation,entry=r.office?{...r,text:actor+': '+r.text}:r;
+  const actor=s.nations?.[r.nation]?.name??r.nation,entry=r.pact?{...r,text:`${actor} and ${s.minors?.[r.target]?.name??r.target} signed a non-aggression pact.`}:r.office?{...r,text:actor+': '+r.text}:r;
   const key=[entry.kind,entry.text,entry.tech,entry.target].join('|');if(seen.has(key))continue;seen.add(key);important.push(entry);
  }
  return {important:important.sort((a,b)=>newsPriority(a)-newsPriority(b)),routine};

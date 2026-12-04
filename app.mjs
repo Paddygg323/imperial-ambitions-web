@@ -153,7 +153,7 @@ function syncCampaignBattle(){if(!campaignEntered||multiplayer?.active)return;
 }
 function completeCampaignBattle(){
  if(!campaignEntered)return;
- try{const next=finishLandBattle(state);battleView?.destroy();battleView=null;state=next;persist();render();}
+ try{const priorTurn=state.turn,next=finishLandBattle(state);battleView?.destroy();battleView=null;state=next;persist();render();if(state.turn!==priorTurn&&!state.turnPhase)openPanel('reports');}
  catch(error){$('campaignBattleError').textContent=error.message;}
 }
 $('continueCampaign').onclick=completeCampaignBattle;
