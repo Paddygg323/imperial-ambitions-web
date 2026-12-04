@@ -1,5 +1,5 @@
 // Room responses and player keys must never enter an offline cache.
-const CACHE='imperialism-rebuild-git-e2e8d76e6d86';
+const CACHE='imperialism-rebuild-git-be6a90389f27';
 // Province outlines are needed by the map even when the app is offline.
 const MAP_FILES=['map-borders.mjs','exploration-markers.mjs'];
 MAP_FILES.push('ai-diplomacy.mjs');
