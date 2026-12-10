@@ -3,7 +3,7 @@ import {regimentRange} from './emplaced.mjs';
 // Rebuild tactical AI policy, not a copy of the original AI. All actions go
 // through battleCommand; the opponent has no extra movement, fire or health.
 import {ARMY} from './rules.mjs';
-import {battleCommand,openFieldPaths,canTargetRegiment,canBombardWall} from './battle.mjs';
+import {battleCommand,openFieldPaths,canTargetRegiment,canBombardWall,battleSideCanAct} from './battle.mjs';
 import {deploymentTiles,tacticalDistance,tacticalNeighbours,retreatDistances} from './battlefield.mjs';
 import {usesMelee,terrainDamage,fortifiedDamage} from './tactical.mjs';
 import {fortCrossing,intactWall,canCrossWall,wallSegment} from './fort.mjs';
@@ -165,4 +165,18 @@ function deployValue(u){const d=regimentStats(u);return u.type==='general'?1000+
 export function stepBattleAI(b,nation){
  const action=chooseBattleAction(b,nation);
  return action?battleCommand(b,nation,action):b;
+}
+// Auto battle and instant resolution: the AI commands whichever army must act
+// next. Deployment is attacker first, then defender; a side with no regiment
+// able to act ends its turn. Every action still goes through battleCommand.
+export function autoBattleNation(b){
+ if(b.phase==='deployment')return b.ready[0]?b.defender:b.attacker;
+ return b.activeSide===0?b.attacker:b.defender;
+}
+export function autoBattleCommand(b){
+ if(b.phase==='finished')return null;
+ const nation=autoBattleNation(b);
+ if(b.phase==='combat'&&!battleSideCanAct(b))return {nation,action:{type:'endTurn'}};
+ const action=chooseBattleAction(b,nation);
+ return action?{nation,action}:null;
 }

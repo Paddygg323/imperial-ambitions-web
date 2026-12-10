@@ -1,5 +1,6 @@
 import {NATIONS,nameOf} from './rules.mjs';
 import {mountBattle} from './battle-view.mjs';
+import {battleMode} from './battle-preference.mjs';
 import {goodsPortrait} from './industry-art.mjs';
 const SLOT='imperial-ambitions-online-v1';
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -60,6 +61,7 @@ export function createMultiplayer({onView,onLeave,onBusy,onOrder,error:showError
  }
  const button=(label,act,attrs='')=>`<button type="button" data-online="${act}" ${attrs}>${label}</button>`;
  function statusList(){return `<ul class="multiplayer-players">${view.players.map(p=>`<li><i style="background:${NATIONS.find(n=>n[0]===p.nation)?.[2]}"></i><strong>${esc(p.name)}</strong><span>${nameOf(p.nation)}</span><small>${!p.alive?'Eliminated':view.phase==='lobby'?(p.nation===view.host?'Host':'Joined'):view.phase==='planning'?(p.ready?'Orders submitted':'Planning'):(p.nation===view.nation?'You':'Connected to campaign')}</small></li>`).join('')}</ul>`;}
+ let autoInstantBattle=null;
  function destroyBattle(){battle?.destroy();battle=null;battleId=null;}
  function paint(){
   document.body.classList.toggle('online-game',!!view);
@@ -71,10 +73,17 @@ export function createMultiplayer({onView,onLeave,onBusy,onOrder,error:showError
    const j=view.battle;
    if(battleId!==j.id){
     destroyBattle();overlay.innerHTML='<section class="multiplayer-battle"></section><footer class="multiplayer-battle-footer"></footer>';
-    battleId=j.id;battle=mountBattle(overlay.querySelector('section'),{battle:j.state,player:view.nation,scenery:j.scenery,nativeOwners:j.nativeOwners,nationColors:j.nationColors,
-     network:{getState:()=>view.battle?.state,command:async order=>{const v=await send({type:'battle',id:j.id,version:view.battle.version,order});return v.battle?.state??view.battle.state;},auto:enabled=>send({type:'battleAuto',id:j.id,enabled})},onFinish:()=>{}});
+    battleId=j.id;battle=mountBattle(overlay.querySelector('section'),{battle:j.state,player:view.nation,provinceName:j.provinceName,startHealth:j.startHealth,scenery:j.scenery,nativeOwners:j.nativeOwners,nationColors:j.nationColors,
+     network:{getState:()=>view.battle?.state,command:async order=>{const v=await send({type:'battle',id:j.id,version:view.battle.version,order});return v.battle?.state??view.battle.state;},auto:enabled=>send({type:'battleAuto',id:j.id,enabled}),
+     // Offered only when the room server reports instant-result support.
+     ...(j.instant?{instant:enabled=>send({type:'battleInstant',id:j.id,enabled})}:{})},onFinish:()=>{}});
    }
-   battle.update(j.state,{auto:j.auto});
+   battle.update(j.state,{auto:j.auto,instant:j.instant});
+   // Automatic battles setting: ask once per battle, when this seat is idle.
+   // The other human must still agree before the server resolves it.
+   if(battleMode()==='automatic'&&j.instant&&!busy&&!j.applied&&!j.instant.requested&&!j.instant.resolved&&autoInstantBattle!==view.turn+':'+j.id){
+    autoInstantBattle=view.turn+':'+j.id;setTimeout(()=>send({type:'battleInstant',id:j.id,enabled:true}).catch(e=>{if(!e.rejected)autoInstantBattle=null;}),0);
+   }
    overlay.querySelector('footer').innerHTML=`<span>Shared battle · ${nameOf(view.nation)} · ${busy?'Saving…':'Saved online'}</span>${j.applied?button('Continue','battleDone'):''}${button('Room','room')}`;return;
   }
   destroyBattle();

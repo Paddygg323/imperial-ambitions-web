@@ -44,7 +44,8 @@ import {victoryTotals} from './victory.mjs';
 import {tradeRelation} from './trade-relations.mjs';
 import {TRADE_POLICIES,atWar,diplomaticCountries,officeCost} from './diplomacy.mjs';
 import {landAttackChoices,planLandAttack} from './land-attack.mjs';
-import {startLandBattle,finishLandBattle} from './campaign-battle.mjs';
+import {startLandBattle,finishLandBattle,playLandBattleInstantlyInSlices,landBattleStartHealth} from './campaign-battle.mjs';
+import {battleMode,setBattleMode} from './battle-preference.mjs';
 import {mountBattle} from './battle-view.mjs';
 import {provinceBattleScenery} from './battle-scenery.mjs';
 import {createGame,command,beginTurn,resolveTurn,transport,labour,productionBudget,population,saveGame,loadGame} from './engine.mjs';
@@ -146,7 +147,13 @@ function syncCampaignBattle(){if(!campaignEntered||multiplayer?.active)return;
   const b=state.activeLandBattle.battle,automated=![b.attacker,b.defender].includes(state.player);
   $('campaignBattleError').textContent='';$('continueCampaign').hidden=b.phase!=='finished';
   battleView=mountBattle($('battleSurface'),{battle:b,player:automated?b.attacker:state.player,automated,scenery:provinceBattleScenery(state,b.province),nativeOwners:tribalCountries(state),nationColors:Object.fromEntries(Object.entries({...state.minors,...state.nations}).map(([id,n])=>[id,n.color])),
+   provinceName:state.provinces.find(p=>p.id===b.province)?.name,instantOnOpen:battleMode()==='automatic',startHealth:landBattleStartHealth(state.activeLandBattle),
    onChange:battle=>{state.activeLandBattle.battle=battle;$('battleSaveStatus').textContent=persist()?'Progress saved automatically':'Save failed — keep this window open';},
+   instant:automated?null:async battle=>{
+    state.activeLandBattle.battle=battle;const next=await playLandBattleInstantlyInSlices(state);
+    if(!campaignEntered||state.activeLandBattle?.battle!==battle)throw Error('The campaign changed while the battle was being resolved');
+    state=next;$('battleSaveStatus').textContent=persist()?'Result saved automatically':'Save failed — keep this window open';return state.activeLandBattle.battle;
+   },
    onFinish:()=>{if(automated)setTimeout(completeCampaignBattle,0);else $('continueCampaign').hidden=false;}
   });
  }catch(error){$('campaignBattleError').textContent=error.message;}
@@ -418,7 +425,7 @@ function renderPanel(){
   $('panelTitle').textContent='Before ending your turn';
   html=endTurnWarnings(state).map(w=>w.kind==='capital'?`<section class="turn-danger"><h3>Enemy troops border your capital</h3><p>${w.nations.map(id=>esc(countryName(state,id))).join(', ')} ${w.nations.length===1?'is':'are'} at war with you and ${w.nations.length===1?'has':'have'} troops in a neighbouring province.</p>${button('Review capital','focusTile',{id:n.capital})}</section>`:`<section class="turn-danger"><h3>Food will run out</h3><p>You can transport more food home. Adjust your shipping before ending the turn.</p>${button('Adjust transport','panel',{name:'transport'})}</section>`).join('')+`<div class="actions">${button('Return to map','cancelEndTurn')}${button('End turn anyway','resolve')}</div>`;
  }else if(currentPanel==='menu'){
-  html=button('Main menu','mainMenu')+'<p>Your campaign saves automatically on this device. Export a copy before moving to another device or clearing app data.</p>'+button('Export save','export')+'<p>New campaigns and imported saves are available from the main menu.</p>';
+  html=button('Main menu','mainMenu')+'<p>Your campaign saves automatically on this device. Export a copy before moving to another device or clearing app data.</p>'+button('Export save','export')+'<p>New campaigns and imported saves are available from the main menu.</p>'+`<section class="battle-mode-setting"><h3>Land battles</h3><p>${battleMode()==='automatic'?'Automatic: the computer fights your battles with the normal rules and shows the result at once. Online, the other player must agree.':'Manual: you command your army on the battlefield. Auto battle and Instant result remain available there.'}</p>${button(battleMode()==='automatic'?'Battles: automatic':'Battles: manual','battleMode',{},false,battleMode()==='automatic')}</section>`;
  }
  if(currentPanel==='menu'){if(multiplayer?.active)html=button('Multiplayer room','multiplayer');else html=button('Multiplayer · play together','multiplayer')+html;}
  $('panelBody').dataset.view=currentPanel;
@@ -456,6 +463,7 @@ document.addEventListener('click',e=>{if(pointerStartedOnMap&&e.detail>0){pointe
  case 'nextAvailable':selectNextAvailable(true,true);break;
  case 'unitControl':controlSelectedUnit(a.order);break;
  case 'autoProduction':issue({type:'autoProduction',enabled:!nation().autoProduction});break;
+ case 'battleMode':{const mode=battleMode()==='automatic'?'manual':'automatic';if(!setBattleMode(mode))toast('This setting could not be saved on this device.');else toast(mode==='automatic'?'Battles will be resolved automatically.':'You will command your battles.');renderPanel();break;}
  case 'deselectCivilian':civilian=null;renderSelection();break;
  case 'selectCivilian':armySelection=[];fleetSelection=[];armyPlanning=false;armyOrderSelected=false;fleetPlanning=false;civilian=a.id;wakeSelection();selected=state.civilians.find(c=>c.id===a.id).tile;map.focus(selected);closePanel();render();break;
  case 'civilian':issue({type:'civilian',unit:civilian,...a});break;

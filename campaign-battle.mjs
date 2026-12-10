@@ -5,6 +5,7 @@ import {conquerProvince} from './conquest.mjs';
 import {campaignBattlefield} from './battle-map.mjs';
 import {createBattle,battleCommand} from './battle.mjs';
 import {battleResult} from './battle-result.mjs';
+import {autoBattleCommand} from './battle-ai.mjs';
 import {planBattleRetreats} from './army-retreat.mjs';
 import {planLandAttack,refreshLandAttacks} from './land-attack.mjs';
 
@@ -34,6 +35,49 @@ export function startLandBattle(state,{cells,activeWidth,seed=state.seed}={}){
 export function commandLandBattle(state,nation,action){
  if(!state.activeLandBattle)throw Error('No active campaign battle');
  const s=structuredClone(state);s.activeLandBattle.battle=battleCommand(s.activeLandBattle.battle,nation,action);return s;
+}
+// Instant resolution, as in the original's computer-resolved battles: the
+// battle AI commands both armies through commandLandBattle with no playback.
+// The same rules, seeded RNG and regiments apply, so the finished battle equals
+// what Auto battle would reach from this position. commandLandBattle only uses
+// activeLandBattle, so each step clones the battle rather than the campaign.
+function instantSteps(active,limit){
+ for(let i=0;i<limit&&active.activeLandBattle.battle.phase!=='finished';i++){
+  const next=autoBattleCommand(active.activeLandBattle.battle);
+  if(!next)throw Error('Instant battle could not reach a result');
+  active=commandLandBattle(active,next.nation,next.action);
+ }
+ return active;
+}
+function instantResult(state,active){
+ if(active.activeLandBattle.battle.phase!=='finished')throw Error('Instant battle could not reach a result');
+ const s=structuredClone(state);s.activeLandBattle=active.activeLandBattle;return s;
+}
+export function playLandBattleInstantly(state,{maxSteps=50000}={}){
+ if(!state.activeLandBattle)throw Error('No active campaign battle');
+ return instantResult(state,instantSteps({activeLandBattle:state.activeLandBattle},maxSteps));
+}
+// Identical steps, yielding between slices so a phone can repaint meanwhile.
+export async function playLandBattleInstantlyInSlices(state,{slice=12,maxSteps=50000,pause=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
+ if(!state.activeLandBattle)throw Error('No active campaign battle');
+ let active={activeLandBattle:state.activeLandBattle};
+ for(let steps=0;steps<maxSteps&&active.activeLandBattle.battle.phase!=='finished';steps+=slice){
+  active=instantSteps(active,Math.min(slice,maxSteps-steps));await pause();
+ }
+ return instantResult(state,active);
+}
+export function resolveLandBattleInstantly(state,options){return finishLandBattle(playLandBattleInstantly(state,options));}
+// Plain campaign-state entry point for headless callers (e.g. AI tournaments):
+// resolves the active land battle, or starts the next pending one and resolves
+// it. Unopposed occupations are applied exactly as startLandBattle does. No UI.
+export function resolveNextLandBattle(state,{seed,maxSteps}={}){
+ const started=state.activeLandBattle?state:startLandBattle(state,seed===undefined?{}:{seed});
+ return started.activeLandBattle?resolveLandBattleInstantly(started,{maxSteps}):started;
+}
+// Pre-battle regiment health per army, for the casualty summary.
+export function landBattleStartHealth({attack,roster}){
+ const total=attacker=>roster.filter(u=>(u.owner===attack.attacker)===attacker).reduce((sum,u)=>sum+u.hp,0);
+ return {[attack.attacker]:total(true),[attack.defender]:total(false)};
 }
 export function finishLandBattle(state){
  const active=state.activeLandBattle,queued=state.pendingLandAttacks?.[0];
