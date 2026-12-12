@@ -204,7 +204,9 @@ export function command(state,id,action){
   else n.orders.transport[action.good]=action.quantity;
  }else if(action.type==='recruitWorker'){
   requireRule(integer(action.quantity,1,100),'Invalid number of workers');pay(n,{fabric:2*action.quantity});
-  for(let i=0;i<action.quantity;i++)s.construction.push({owner:id,kind:'worker',type:'peasant',consumptionCost:{fabric:2}});
+  // Paddy, 12 December 2026: "The + - on recruitment should apply to workers too".
+  // Recruits and trainees carry a refund, so they can be undone this turn.
+  for(let i=0;i<action.quantity;i++)s.construction.push({owner:id,kind:'worker',type:'peasant',consumptionCost:{fabric:2},refund:{cash:0,workers:[]}});
  }else if(action.type==='trainWorker'){
   const rank=['peasant','apprentice','journeyman','master'].indexOf(action.worker);
   requireRule(rank>0&&has(n,WORKERS[action.worker].tech),'Training technology is not available');
@@ -213,7 +215,7 @@ export function command(state,id,action){
    requireRule(!s.construction.some(c=>c.owner===id&&c.kind==='worker'&&c.type===action.worker),'Training already queued');
    advanceMaterials(n,TRAINING[rank].goods,productionBudget(n).stock);
   }
-  enlist(n,TRAINING[rank]);s.construction.push({owner:id,kind:'worker',type:action.worker,consumptionCost:{...TRAINING[rank].goods}});
+  const trainee=enlist(n,TRAINING[rank]);s.construction.push({owner:id,kind:'worker',type:action.worker,consumptionCost:{...TRAINING[rank].goods},...(action.materialAdvance?{}:{refund:{cash:TRAINING[rank].cash??0,workers:trainee}})});
  }else if(action.type==='recruitUnit'){
   const kind=action.kind,key=action.unit;requireRule(['civilian','army','ship'].includes(kind),'Unknown unit category');
   let refund;

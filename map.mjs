@@ -6,6 +6,7 @@ import {drawFortifiedTown,drawRural} from './map-art249.mjs';
 import {surfaceSites,surfacePatch,readSurfaceTextures,seaTextureStrength,drawTown} from './landscape-art.mjs';
 import {TERRAIN_SURFACES,groundPatterns,drawBiome} from './terrain-art.mjs';
 import {createMiniAtlas,seaSurface,atlasCompass} from './royal-map-art.mjs';
+import {minorShades} from './minor-shades.mjs';
 import {coastlineGeometry} from './coastline.mjs';
 import {provinceBorderEdges,drawProvinceBorders,drawNewWorldOwnership} from './map-borders.mjs';
 import {selectionRing,labelPlacer,developmentMark} from './cartography.mjs';
@@ -102,7 +103,7 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
 
    }
   }
-  const visibleIds=new Set(s.tiles.filter(t=>visible(s,s.player,t)).map(t=>t.id)),shoreKey=[...visibleIds].join('|');
+  const greys=minorShades(s),visibleIds=new Set(s.tiles.filter(t=>visible(s,s.player,t)).map(t=>t.id)),shoreKey=[...visibleIds].join('|');
   if(!shoreCache||shoreCache.key!==shoreKey){const geometry=coastlineGeometry(s.tiles,visibleIds);shoreCache={key:shoreKey,land:new Path2D(geometry.land),shore:new Path2D(geometry.shore)};}
   const transform=new DOMMatrix([scale,0,0,scale,w/2-cx*scale,h/2-cy*scale]),landShape=new Path2D(),shoreShape=new Path2D();landShape.addPath(shoreCache.land,transform);shoreShape.addPath(shoreCache.shore,transform);
   ctx.save();ctx.lineJoin='round';ctx.lineCap='round';ctx.strokeStyle='#52899350';ctx.lineWidth=Math.max(1,scale*.13);ctx.stroke(shoreShape);ctx.strokeStyle='#9eac8c90';ctx.lineWidth=Math.max(.7,scale*.055);ctx.stroke(shoreShape);ctx.restore();
@@ -111,8 +112,8 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
   if(grass){grass.setTransform(new DOMMatrix().translate(w/2-cx*scale,h/2-cy*scale).scale(scale*1.1/256));ctx.fillStyle=grass;ctx.fillRect(0,0,w,h);}
   for(const t of s.tiles){const {x,y}=screen(t);if(x< -scale||y< -scale||x>w+scale||y>h+scale)continue;
    if(!visible(s,s.player,t))continue;
-   hex(x,y,scale*.576);if(!grass){ctx.fillStyle=atlas?(s.nations[t.owner]?.color??'#bead7a'):(colors[t.terrain]??'#8a9f58');ctx.fill();}if(scale>=20)detail(t,x,y,s,ix);hex(x,y,scale*.576);
-   const nation=s.nations[t.owner];if(atlas){ctx.globalAlpha=.8;ctx.fillStyle=nation?.alive===false?'#a29d8f':nation?.color??'#c9c3a5';ctx.fill();ctx.globalAlpha=1;}
+   hex(x,y,scale*.576);if(!grass){ctx.fillStyle=atlas?(s.nations[t.owner]?.color??greys.get(t.owner)??'#bead7a'):(colors[t.terrain]??'#8a9f58');ctx.fill();}if(scale>=20)detail(t,x,y,s,ix);hex(x,y,scale*.576);
+   const nation=s.nations[t.owner];if(atlas){ctx.globalAlpha=.8;ctx.fillStyle=nation?.alive===false?'#a29d8f':nation?.color??greys.get(t.owner)??'#c9c3a5';ctx.fill();ctx.globalAlpha=1;}
 
   }
   if(!atlas){ctx.fillStyle=scale<45?'#909c6f28':'#909c6f0c';ctx.fillRect(0,0,w,h);}
@@ -170,7 +171,7 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
    ctx.restore();}
   // Keep province boundaries legible at every zoom; national colours sit above
   // the lighter internal boundaries and stay on their own side of the frontier.
-  const ownershipColor=id=>s.nations[id]?.alive===false?'#a29d8f':s.nations[id]?.color??'#9b8865';
+  const ownershipColor=id=>s.nations[id]?.alive===false?'#a29d8f':s.nations[id]?.color??greys.get(id)??'#9b8865';
   // Paddy, 12 December 2026: "Borders still need work. I'm looking at my new world
   // provinces and its hard to make out which ones I have and which I need to take
   // still". New World land is washed by owner: a faint tint of the Great Power's colour

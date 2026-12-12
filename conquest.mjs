@@ -29,7 +29,7 @@ export function conquerProvince(s,province,attacker){
    text:`${units.length} ${owner} civilian unit(s) killed when ${target.name} fell to ${attacker}.`});
  }
  recordConquestWarSupport(s,attacker,defender);
- recordNewWorldEnvy(s,attacker,target);
+ recordNewWorldEnvy(s,attacker,target,defender);
  const prize=capitalLost&&s.minors?.[defender]&&!target.old?nativeCapitalPrize(s,attacker,defender,target):null;
  const capturedTech=s.nations[defender]?captureTechnology(s,attacker,defender,target):null;
  const seizedCash=s.nations[defender]?seizeTreasury(s,attacker,defender,target,capitalLost):s.minors?.[defender]&&target.old?seizeMinorTreasury(s,attacker,defender,target,capitalLost):null;

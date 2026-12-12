@@ -4,10 +4,11 @@
 // When a Great Power takes a New World province, every other living Great Power that
 // now holds fewer provinces than it loses 2 points of relations with it (both
 // directions). The penalty never pushes a relation below the peacetime floor of 50,
-// and never raises one already below it.
+// and never raises one already below it. Paddy, 12 December 2026: it does not apply
+// when the land is taken from another Great Power; only tribal land counts.
 export const NEW_WORLD_ENVY=2,RELATION_FLOOR=50;
-export function recordNewWorldEnvy(s,taker,province){
- if(province.old||!s.nations[taker])return [];
+export function recordNewWorldEnvy(s,taker,province,from){
+ if(province.old||!s.nations[taker]||s.nations[from])return [];
  const land=id=>s.provinces.filter(p=>p.owner===id).length,own=land(taker),affected=[];
  for(const [id,n] of Object.entries(s.nations)){
   if(id===taker||n.alive===false||land(id)>=own)continue;

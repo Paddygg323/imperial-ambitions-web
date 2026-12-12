@@ -38,7 +38,7 @@ import {canBuildPort} from './port-construction.mjs';
 import {townUpgrade} from './town-upgrade.mjs';
 import {transportLink} from './transport-links.mjs';
 import {beachheadTarget} from './beachhead.mjs';
-import {recruitShortfall} from './recruit-shortfall.mjs';
+import {recruitShortfall,WORKER_RANKS} from './recruit-shortfall.mjs';
 import {spendableCash} from './finance.mjs';
 import {fortConstruction} from './fort-construction.mjs';
 import {canDeployCivilian} from './civilian-access.mjs';
@@ -51,7 +51,7 @@ import {battleMode,setBattleMode} from './battle-preference.mjs';
 import {mountBattle} from './battle-view.mjs';
 import {provinceBattleScenery} from './battle-scenery.mjs';
 import {createGame,command,beginTurn,resolveTurn,transport,labour,productionBudget,population,saveGame,loadGame} from './engine.mjs';
-import {TECHS,RECIPES,TERRAIN,WORKERS,ARMY,SHIPS,CIVILIANS,GOODS,nameOf,availableTech,goalPath,researchSlots,unitAvailable,maxDevelopment} from './rules.mjs';
+import {TECHS,RECIPES,TERRAIN,WORKERS,TRAINING,ARMY,SHIPS,CIVILIANS,GOODS,nameOf,availableTech,goalPath,researchSlots,unitAvailable,maxDevelopment} from './rules.mjs';
 import {fundingStep,estimatedResearchTurns} from './research.mjs';
 import {medalBadge,nextMedalAt} from './medal-badge.mjs';
 import {regimentMedals} from './army-experience.mjs';
@@ -81,6 +81,8 @@ const qty=(value,action,args={},maximum=Infinity)=>`<div class="numbers">${butto
 // the last one recruited this turn with its goods, cash and worker.
 function recruitedThisTurn(kind,unit){const mine=state.construction.filter(c=>c.owner===state.player&&c.kind===kind&&c.type===unit);return {count:mine.length,returnable:mine.filter(c=>c.refund).length};}
 function recruitControl(kind,unit){const {count,returnable}=recruitedThisTurn(kind,unit);return `<div class="numbers recruit-count">${button('−','recruitCount',{kind,unit,value:count-1},!returnable)}<b>${count}</b>${button('+','recruitCount',{kind,unit,value:count+1})}</div>`;}
+// Paddy, 12 December 2026: "The + - on recruitment should apply to workers too".
+function workerCost(type){const t=TRAINING[WORKER_RANKS.indexOf(type)];return '<small>'+(type==='peasant'?'Recruit':'Train')+' · '+[t.cash?'$'+t.cash:'',...Object.entries(t.goods).map(([g,q])=>q+' '+nameOf(g)),...Object.entries(t.workers).map(([w,q])=>q+' '+nameOf(w))].filter(Boolean).join(', ')+'</small>';}
 function showShortfall(title,lines){
  let d=$('shortfallNotice');
  if(!d){d=document.createElement('dialog');d.id='shortfallNotice';d.className='shortfall-notice';document.body.append(d);d.addEventListener('click',e=>{if(e.target===d||e.target.closest('[data-close]'))d.close();});}
@@ -457,7 +459,7 @@ function renderPanel(){
   }
   if(industryTab==='labour'){
    html+='<details class="warehouse-ledger"><summary>Food and worker supplies</summary>'+workforceSupplyPanel()+'</details>';
-   html+=`<h3>Workforce</h3>${Object.entries(WORKERS).map(([type,v])=>`<article class="recruit-card">${goodsPortrait(type)}<div><b>${nameOf(type)} · ${n.workers.filter(w=>w.type===type).length}</b><small>${v.labour} labour each${v.luxury?' · Needs '+nameOf(v.luxury):''} · ${n.workers.filter(w=>w.type===type&&!w.fit).length} unfit</small>${type==='peasant'?button('Recruit · 2 fabric','recruitWorker'):n.known.includes(v.tech)?button('Train '+type,'trainWorker',{worker:type}):'<small>Research required</small>'}</div></article>`).join('')}`;
+   html+=`<h3>Workforce</h3>${Object.entries(WORKERS).map(([type,v])=>`<article class="recruit-card">${goodsPortrait(type)}<div><b>${nameOf(type)} · ${n.workers.filter(w=>w.type===type).length}</b><small>${v.labour} labour each${v.luxury?' · Needs '+nameOf(v.luxury):''} · ${n.workers.filter(w=>w.type===type&&!w.fit).length} unfit</small>${type==='peasant'||n.known.includes(v.tech)?workerCost(type)+recruitControl('worker',type):'<small>Research required</small>'}</div></article>`).join('')}`;
    html+='<p class="notice">Recruitment arrives next turn. Check grain and meat deliveries before expanding. Trained workers still eat when a missing luxury prevents them working.</p>';
   }
   if(industryTab==='construction')for(const [kind,defs] of [['civilian',CIVILIANS],['army',ARMY],['ship',SHIPS]]){
@@ -585,8 +587,8 @@ document.addEventListener('click',e=>{if(pointerStartedOnMap&&e.detail>0){pointe
   const {count}=recruitedThisTurn(a.kind,a.unit);
   if(a.value<count){issue({type:'cancelRecruit',kind:a.kind,unit:a.unit});break;}
   const lacking=recruitShortfall(nation(),a.kind,a.unit);
-  if(lacking.length){showShortfall(`${nameOf(a.unit)} cannot be recruited`,lacking);break;}
-  issue({type:'recruitUnit',kind:a.kind,unit:a.unit});break;}
+  if(lacking.length){showShortfall(`${nameOf(a.unit)} cannot be ${a.kind==='worker'&&a.unit!=='peasant'?'trained':'recruited'}`,lacking);break;}
+  issue(a.kind!=='worker'?{type:'recruitUnit',kind:a.kind,unit:a.unit}:a.unit==='peasant'?{type:'recruitWorker',quantity:1}:{type:'trainWorker',worker:a.unit});break;}
  case 'knowledgeFlags':toast('Known abroad: '+technologySources(state,nation(),a.tech).map(n=>n.name+(n.spy?' (spy assisting)':'')).join(', '));break;
  case 'toggleProjects':researchProjectsExpanded=!researchProjectsExpanded;renderPanel();break;
  case 'researchLeaf':researchLeaf=a.leaf;renderPanel();document.querySelector('#panel').scrollTop=0;break;

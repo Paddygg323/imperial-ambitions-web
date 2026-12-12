@@ -2,15 +2,20 @@
 // be displayed in a pop up message". Lists every requirement a recruitment misses,
 // using the same tests as the engine's recruitUnit (rules first, then cash, then
 // goods not reserved by workshop orders, then workers and their labour).
-import {ARMY,SHIPS,CIVILIANS,WORKERS,nameOf,unitAvailable,has} from './rules.mjs';
+import {ARMY,SHIPS,CIVILIANS,WORKERS,TRAINING,nameOf,unitAvailable,has} from './rules.mjs';
+export const WORKER_RANKS=['peasant','apprentice','journeyman','master'];
 import {productionBudget} from './economy.mjs';
 import {spendableCash} from './finance.mjs';
 
 export function recruitShortfall(n,kind,key){
+ if(kind==='worker'){const rank=WORKER_RANKS.indexOf(key);if(rank<0)return ['Unknown worker'];if(rank&&!has(n,WORKERS[key].tech))return ['Research the training technology first'];return lacks(n,TRAINING[rank]);}
  const def=kind==='civilian'?CIVILIANS[key]:(kind==='army'?ARMY:SHIPS)[key];if(!def)return ['Unknown unit'];
  if(kind==='civilian'&&(key==='merchant'&&!has(n,'22')||key==='railBuilder'&&!has(n,'65')))return [`Research ${key==='merchant'?'Merchant Companies':'Early Steam Engine'} first`];
  if(kind!=='civilian'&&!unitAvailable(n,key,kind))return ['Not available: research it first, or it has been replaced by a better unit'];
- const cost=kind==='civilian'?{cash:def.cash??0,goods:def.goods??{},workers:{}}:def.cost,lacking=[],budget=productionBudget(n);
+ return lacks(n,kind==='civilian'?{cash:def.cash??0,goods:def.goods??{},workers:{}}:def.cost);
+}
+function lacks(n,cost){
+ const lacking=[],budget=productionBudget(n);
  const cash=cost.cash??0,spendable=Math.max(0,Math.floor(spendableCash(n)));
  if(cash>spendable)lacking.push('Cash: need $'+cash+', can spend $'+spendable);
  for(const [g,q] of Object.entries(cost.goods??{})){

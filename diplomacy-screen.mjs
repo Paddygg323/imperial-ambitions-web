@@ -7,6 +7,7 @@ import {nameOf} from './rules.mjs';
 import {canOfferMinorJoin} from './minor-join-offers.mjs';
 import {campaignFavouredPartner} from './campaign-external-resources.mjs';
 import {nationEmblem} from './heraldry.mjs';
+import {minorShades} from './minor-shades.mjs';
 import {royalIcon} from './royal-ui.mjs';
 import {spendableCash} from './finance.mjs';
 import {grantEligibility,pactEligibility,GRANT_AMOUNTS,hasPact} from './diplomatic-aid.mjs';
@@ -72,7 +73,7 @@ export function diplomacyScreen(s,ui){
  if(ui.action==='war'&&ui.mode==='treaties')html+='<p class="war-caution">Selecting a nation queues war for turn end. Breaking a non-aggression pact also harms your reputation.</p>';
  html+='<p class="diplomacy-guidance">'+esc(hint)+'</p><div class="diplomatic-feedback" role="status">'+esc(ui.receipt??(armed&&target!==s.player&&choice.reason?choice.reason:''))+'</div>';
  let information='';
- let dossier='<aside class="diplomatic-dossier menu-paper" aria-label="Selected nation"><div class="dossier-title menu-kicker">'+(armed?'Recipient':'Selected nation')+'</div><div class="selected-country-strip">'+(envoyPortrait(target)||'<div class="envoy-seal" aria-hidden="true">'+nationEmblem(target,s.nations[target]?.color)+'</div>')+`<div class="country-identity"><h4>${envoyPortrait(target)?nationEmblem(target,s.nations[target]?.color):''}${esc(name)}</h4><p>${target===s.player?'Your empire':war?'At war':hasPact(s,s.player,target)?'Non-aggression pact':pairHas(s.alliances,s.player,target)?'Allied':'At peace'}${minor?' · '+((n.embassies??[]).includes(target)?'Embassy':(n.consulates??[]).includes(target)?'Trade consulate':'No diplomatic office'):''}</p>`;
+ let dossier='<aside class="diplomatic-dossier menu-paper" aria-label="Selected nation"><div class="dossier-title menu-kicker">'+(armed?'Recipient':'Selected nation')+'</div><div class="selected-country-strip">'+(envoyPortrait(target)||'<div class="envoy-seal" aria-hidden="true">'+nationEmblem(target,s.nations[target]?.color??minorShades(s).get(target))+'</div>')+`<div class="country-identity"><h4>${envoyPortrait(target)?nationEmblem(target,s.nations[target]?.color??minorShades(s).get(target)):''}${esc(name)}</h4><p>${target===s.player?'Your empire':war?'At war':hasPact(s,s.player,target)?'Non-aggression pact':pairHas(s.alliances,s.player,target)?'Allied':'At peace'}${minor?' · '+((n.embassies??[]).includes(target)?'Embassy':(n.consulates??[]).includes(target)?'Trade consulate':'No diplomatic office'):''}</p>`;
  dossier+='</div></div><div class="dossier-details">';
  dossier+=relationsBar(s,target);
  if(ui.mode==='information')information+=exportsPanel(s,target);
