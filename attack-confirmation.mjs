@@ -6,6 +6,7 @@ export function createAttackConfirmation(){
  const dialog=document.createElement('dialog'),id=`attack-confirmation-${++sequence}`;
  dialog.className='attack-confirmation';dialog.setAttribute('aria-labelledby',id);
  dialog.innerHTML=`<h2 id="${id}"><span>Do you wish to attack</span> <strong></strong></h2>
+  <p class="attack-cost" hidden></p>
   <div class="attack-confirmation-actions">
    <button type="button" data-attack-confirm="no" aria-label="Cancel attack" autofocus><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m9 9 14 14M23 9 9 23"/></svg><span>Cancel</span></button>
    <button type="button" data-attack-confirm="yes" aria-label="Confirm attack"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m6 16 7 7L26 9"/></svg><span>Attack</span></button>
@@ -33,9 +34,10 @@ export function createAttackConfirmation(){
  dialog.addEventListener('close',()=>{if(!dialog.open)finish(false);});
  return {
   isOpen:()=>pending!==null,
-  request({target,onConfirm,onCancel}){
+  request({target,cost=null,onConfirm,onCancel}){
    if(disposed||pending)return false;
    dialog.querySelector('strong').textContent=target+'?';
+   const costLine=dialog.querySelector('.attack-cost');costLine.hidden=!cost;costLine.textContent=cost??'';
    previousFocus=document.activeElement;pending={onConfirm,onCancel};
    document.body.append(dialog);dialog.showModal();
    dialog.querySelector('[data-attack-confirm=no]').focus({preventScroll:true});

@@ -32,11 +32,13 @@ import {technologySources} from './research.mjs';
 import {scoutedGarrison} from './espionage.mjs';
 import {landPurchaseError,landPurchaseQuote,canDevelopLand,canBuildForeignInfrastructure} from './land-purchase.mjs';
 import {foodNeeds} from './economy.mjs';
+import {foodOutlook,foodWarningText} from './food-outlook.mjs';
 import {armyUpgrade} from './army-upgrade.mjs';
 import {canBuildPort} from './port-construction.mjs';
 import {townUpgrade} from './town-upgrade.mjs';
 import {transportLink} from './transport-links.mjs';
 import {beachheadTarget} from './beachhead.mjs';
+import {recruitShortfall} from './recruit-shortfall.mjs';
 import {spendableCash} from './finance.mjs';
 import {fortConstruction} from './fort-construction.mjs';
 import {canDeployCivilian} from './civilian-access.mjs';
@@ -51,27 +53,51 @@ import {provinceBattleScenery} from './battle-scenery.mjs';
 import {createGame,command,beginTurn,resolveTurn,transport,labour,productionBudget,population,saveGame,loadGame} from './engine.mjs';
 import {TECHS,RECIPES,TERRAIN,WORKERS,ARMY,SHIPS,CIVILIANS,GOODS,nameOf,availableTech,goalPath,researchSlots,unitAvailable,maxDevelopment} from './rules.mjs';
 import {fundingStep,estimatedResearchTurns} from './research.mjs';
+import {medalBadge,nextMedalAt} from './medal-badge.mjs';
+import {regimentMedals} from './army-experience.mjs';
 import {TRADE_GOODS,INITIAL_PRICES,tradeOrders,nextOffer} from './trade.mjs';
 import {visible,prospected,neighbourIds} from './world.mjs';
 import {fleetMoves,shipSea,blockadeTarget} from './navy.mjs';
 import {createMap} from './map.mjs';
+import {setAiPolicyOverrides} from './ai-policy.mjs';
+import {ATTACK_COST} from './attack-cost.mjs';
 const $=id=>document.getElementById(id), esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let state=createGame({transportModel:'ports'}),selected=null,civilian=null,fleetSelection=[],armySelection=[],currentPanel=null,industryTab='production',researchView='available',researchCategory='Show all',researchQuery='',researchLeaf='catalogue',messageTimer;
+// Local playtests only: per-power computer strategies kept in this browser.
+// Overrides stay in memory; they are never saved or sent to multiplayer.
+try{const policies=JSON.parse(localStorage.getItem('imperial-ambitions-ai-policies')??'null');if(policies&&typeof policies==='object')setAiPolicyOverrides(policies);}catch{}
+// A local recorder address (playtest analysis) receives a copy of each solo autosave.
+let turnRecorder=null;try{turnRecorder=localStorage.getItem('imperial-ambitions-turn-recorder');}catch{}
+// Owner, 11 December 2026: the original generates a new New World for every game (the
+// Old World stays historical). Solo campaigns had always used seed 1500.
+const newMapSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
+let state=createGame({transportModel:'ports',seed:newMapSeed()}),selected=null,civilian=null,fleetSelection=[],armySelection=[],currentPanel=null,industryTab='production',researchView='available',researchCategory='Show all',researchQuery='',researchLeaf='catalogue',messageTimer;
 const storage=campaignStorage(localStorage,window.AndroidGame),storedCampaign=readStoredCampaign(storage,SAVE,loadGame);
 if(storedCampaign.state)state=storedCampaign.state;
 let multiplayer=null,soloState=null,mainMenu=null,campaignEntered=false,soloAvailable=!!storedCampaign.state;
 const nation=()=>state.nations[state.player];
 const button=(label,action,args={},disabled=false,pressed=null)=>`<button data-action="${action}" data-args="${esc(JSON.stringify(args))}" ${disabled?'disabled':''} ${pressed===null?'':`aria-pressed="${pressed}"`}>${esc(label)}</button>`;
 const qty=(value,action,args={},maximum=Infinity)=>`<div class="numbers">${button('−',action,{...args,value:value-1},value===0)}<b>${value}</b>${button('+',action,{...args,value:value+1},value>=maximum)}</div>`;
+// Recruitment as a count with up and down buttons: up recruits one more, down returns
+// the last one recruited this turn with its goods, cash and worker.
+function recruitedThisTurn(kind,unit){const mine=state.construction.filter(c=>c.owner===state.player&&c.kind===kind&&c.type===unit);return {count:mine.length,returnable:mine.filter(c=>c.refund).length};}
+function recruitControl(kind,unit){const {count,returnable}=recruitedThisTurn(kind,unit);return `<div class="numbers recruit-count">${button('−','recruitCount',{kind,unit,value:count-1},!returnable)}<b>${count}</b>${button('+','recruitCount',{kind,unit,value:count+1})}</div>`;}
+function showShortfall(title,lines){
+ let d=$('shortfallNotice');
+ if(!d){d=document.createElement('dialog');d.id='shortfallNotice';d.className='shortfall-notice';document.body.append(d);d.addEventListener('click',e=>{if(e.target===d||e.target.closest('[data-close]'))d.close();});}
+ d.innerHTML=`<h3>${esc(title)}</h3><ul>${lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul><button type="button" data-close>OK</button>`;
+ d.showModal();
+}
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(messageTimer);messageTimer=setTimeout(()=>$('toast').hidden=true,5000);}
-function persist(){if(multiplayer?.active)return true;if(storedCampaign.failure||!campaignEntered)return false;try{storage.setItem(SAVE,saveGame(state));soloAvailable=true;return true;}catch(e){toast('Save failed: '+e.message);return false;}}
+function persist(){if(multiplayer?.active)return true;if(storedCampaign.failure||!campaignEntered)return false;try{const raw=saveGame(state);storage.setItem(SAVE,raw);if(turnRecorder)fetch(turnRecorder,{method:'POST',body:raw}).catch(()=>{});soloAvailable=true;return true;}catch(e){toast('Save failed: '+e.message);return false;}}
 function exportFile(json,name){if(window.AndroidGame?.exportSave){window.AndroidGame.exportSave(json,name);return;}const url=URL.createObjectURL(new Blob([json],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 let lastMapOrder=null;
 const attackConfirmation=createAttackConfirmation();
 function requestArmyAttack(units,province){
  planLandAttack(state,state.player,units,province);
  const action={type:'army',units:[...units],job:'attack',province};
- attackConfirmation.request({target:state.provinces.find(p=>p.id===province).name,onCancel:()=>map.select(selected),onConfirm:()=>{
+ const cost=ATTACK_COST*units.length;
+ if(state.nations[state.player].cash<cost)throw Error('Attacking with '+units.length+' regiment'+(units.length===1?'':'s')+' costs $'+cost.toLocaleString('en-GB'));
+ attackConfirmation.request({target:state.provinces.find(p=>p.id===province).name,cost:'Cost $'+cost.toLocaleString('en-GB')+' ($'+ATTACK_COST+' a regiment)',onCancel:()=>map.select(selected),onConfirm:()=>{
   try{issue(action);armyPlanning=false;renderSelection();}catch(error){toast(error.message);}
  }});
 }
@@ -133,7 +159,9 @@ const map=createMap($('map'),()=>state,(id,unit,regiments,ships)=>{
   if(fleetPlanning){const target=fleetMapTarget(state,fleetSelection,id);if(!target){pickFleetDestination(state.seas?.cellZones[id]);return;}if(!target.valid){toast(target.label);return;}if(target.action.job==='sail'){pickFleetDestination(target.action.zone);return;}issue(target.action);fleetPlanning=false;renderSelection();toast(target.label);return;}
   selected=id;if(civilian){const order=civilianMapOrder(state,civilian,id);if(order){issue(order);return;}}renderSelection();
  }catch(error){toast(error.message);}
-},{planningCivilian:()=>!!civilian,selectedCivilian:()=>civilian,planningFleet:()=>fleetPlanning,planningArmy:()=>armyPlanning,selectedArmies:()=>armySelection,selectedShips:()=>fleetPlanning?fleetSelection:[],reachableSeas:sailingReach,fleetTarget:id=>fleetPlanning?fleetMapTarget(state,fleetSelection,id):null,onArmyOrder:inspectArmyOrder,onSea:zone=>fleetPlanning?pickFleetDestination(zone):false,onBackground:()=>document.body.classList.toggle('map-only'),onMapTap:()=>{if(document.body.classList.contains('map-only')){document.body.classList.remove('map-only');return true;}return false;}});
+},{planningCivilian:()=>!!civilian,selectedCivilian:()=>civilian,planningFleet:()=>fleetPlanning,planningArmy:()=>armyPlanning,selectedArmies:()=>armySelection,selectedShips:()=>fleetPlanning?fleetSelection:[],reachableSeas:sailingReach,fleetTarget:id=>fleetPlanning?fleetMapTarget(state,fleetSelection,id):null,onArmyOrder:inspectArmyOrder,onSea:zone=>fleetPlanning?pickFleetDestination(zone):false,onBackground:()=>document.body.classList.toggle('map-only'),onMapTap:({unit}={})=>{
+ // Map-only view: a tap on a unit, or while a unit awaits a destination, is an order, not a request for the controls.
+ if(!document.body.classList.contains('map-only')||unit||civilian||armyPlanning||fleetPlanning)return false;document.body.classList.remove('map-only');return true;}});
 $('mapOnly').onclick=()=>document.body.classList.toggle('map-only');
 function home(){map.focus(nation().capital);selected=nation().capital;map.select(selected);renderSelection();}
 let battleView=null;
@@ -145,6 +173,16 @@ function syncCampaignBattle(){if(!campaignEntered||multiplayer?.active)return;
   if(!state.activeLandBattle){state=startLandBattle(state);persist();}
   if(!state.activeLandBattle){$('campaignBattle').hidden=true;$('app').inert=false;render();return;}
   const b=state.activeLandBattle.battle,automated=![b.attacker,b.defender].includes(state.player);
+  // Owner, 11 December 2026: "in the real game the AI battles should auto resolve".
+  // A battle without the player is fought out of sight; its result reaches the news.
+  if(automated){
+   $('campaignBattle').hidden=true;battleView={destroy(){}};const battle=b;
+   playLandBattleInstantlyInSlices(state).then(next=>{
+    if(!campaignEntered||state.activeLandBattle?.battle!==battle)throw Error('The campaign changed while a battle was being resolved');
+    state=next;persist();completeCampaignBattle();
+   }).catch(error=>{battleView=null;$('campaignBattle').hidden=false;$('campaignBattleError').textContent=error.message;});
+   return;
+  }
   $('campaignBattleError').textContent='';$('continueCampaign').hidden=b.phase!=='finished';
   battleView=mountBattle($('battleSurface'),{battle:b,player:automated?b.attacker:state.player,automated,scenery:provinceBattleScenery(state,b.province),nativeOwners:tribalCountries(state),nationColors:Object.fromEntries(Object.entries({...state.minors,...state.nations}).map(([id,n])=>[id,n.color])),
    provinceName:state.provinces.find(p=>p.id===b.province)?.name,instantOnOpen:battleMode()==='automatic',startHealth:landBattleStartHealth(state.activeLandBattle),
@@ -207,11 +245,12 @@ function render(){
 function renderSelection(){
  $('unitQueue').textContent=`${availableUnits(state).length} units / groups awaiting orders`;
  renderCabinet(state,{civilian,armySelection,fleetSelection,selected,fleetPlanning,armyPlanning});
+ document.body.classList.toggle('unit-orders',!!civilian||armyPlanning||fleetPlanning||armyOrderSelected);
  orderReceipt();
  if(armyOrderSelected){const units=state.armies.filter(u=>armySelection.includes(u.id)&&u.order),target=state.provinces.find(p=>p.id===units[0]?.order?.province);$('selection').innerHTML=`<b>${units[0]?.order?.job==='deploy'?'Redeploy':'Attack'} · ${esc(target?.name??'Army orders')}</b><p>${units.length} ${units.length===1?'regiment':'regiments'}: ${[...new Set(units.map(u=>nameOf(u.type)))].map(esc).join(', ')}<br>From ${[...new Set(units.map(u=>state.provinces.find(p=>p.id===u.province)?.name??''))].map(esc).join(', ')}. Arrives when the turn resolves.</p>${button('Rescind orders','rescindArmyOrders')}${button('Choose regiments','armyDetails')}`;return;}
- if(armyPlanning){$('selection').innerHTML=`<b>${armySelection.length} regiments selected</b><p>Click a foreign province to attack, or your own province to redeploy.</p>${button('Choose regiments','armyDetails')}${button('Deselect army','deselectArmy')}`;return;}
+ if(armyPlanning){$('selection').innerHTML=`<b>${armySelection.length} regiments selected</b><p>Click a foreign province to attack, or your own province to redeploy.</p>${button('Choose regiments','armyDetails')}<span class="map-only-control">${button('No orders this turn','unitControl',{order:'wait'})}</span>${button('Deselect army','deselectArmy')}`;return;}
 
- if(fleetPlanning){$('selection').innerHTML=`<b>${fleetSelection.length} ${fleetSelection.length===1?'ship':'ships'} ready to sail</b><p>Tap a discovered sea to sail, your port to return, or a foreign coastal province to establish a beachhead. Orders resolve at turn end, then adjacent seas are revealed.</p>${button('Choose ships / orders','fleetDetails')}${button('Cancel destination selection','cancelFleetPlanning')}`;return;}
+ if(fleetPlanning){$('selection').innerHTML=`<b>${fleetSelection.length} ${fleetSelection.length===1?'ship':'ships'} ready to sail</b><p>Tap a discovered sea to sail, your port to return, or a foreign coastal province to establish a beachhead. Orders resolve at turn end, then adjacent seas are revealed.</p>${button('Choose ships / orders','fleetDetails')}<span class="map-only-control">${button('No orders this turn','unitControl',{order:'wait'})}</span>${button('Cancel destination selection','cancelFleetPlanning')}`;return;}
  const n=nation(),t=state.tiles.find(t=>t.id===selected);
  if(!t||!visible(state,state.player,t)){$('selection').innerHTML='<h3>Your homeland</h3><p>Select a civilian, then tap a terrain tile to give an order.</p>';return;}
  const p=state.provinces.find(p=>p.id===t.province),u=state.civilians.find(u=>u.id===civilian),net=transport(state,state.player),rows=net.rows.filter(r=>r.tile===t.id),r=rows.find(r=>r.good===t.resource);
@@ -281,6 +320,11 @@ function advanceCampaignTurn(){
   if(currentPanel&&!state.turnPhase&&!$('panel').open)$('panel').showModal();
  }catch(error){toast('The turn could not advance: '+error.message);}
 }
+// Paddy, 12 December 2026: "When you end turn and get a diplomatic decision it takes
+// you back to your turn the ending of the turn should just continue". Answering the
+// last decision carries on with the end of turn, as Continue turn did.
+function diplomacyAnswered(){return !!state.pendingDiplomacy&&!state.incomingPeace?.length&&!state.incomingAlliances?.length&&state.pendingWarCalls?.[0]?.recipient!==state.player;}
+function continueAfterDiplomacy(){if(!multiplayer?.active&&diplomacyAnswered())advanceCampaignTurn();}
 function requestCampaignTurn(){
  try{if(state.pendingDiplomacy)openPanel('diplomacy');else if(endTurnWarnings(state).length)openPanel('review');else advanceCampaignTurn();}
  catch(error){toast(error.message);}
@@ -298,6 +342,22 @@ function reportHtml(r){
  return '';
 }
 function stockPanel(){const n=nation(),b=productionBudget(n);return `<h3>Warehouse · unallocated stock</h3><div class="stock">${Object.entries(n.stock).filter(([g,q])=>q).map(([g,q])=>`<span>${goodsPortrait(g)}${nameOf(g)} <b>${b.stock[g]}</b>${b.stock[g]!==q?` / ${q}`:''}</span>`).join('')}</div>`;}
+// Base resources: workshop inputs that no workshop makes (timber, wool, iron…), counting this turn's connected deliveries.
+const BASE_RESOURCES=[...new Set(Object.values(RECIPES).flatMap(r=>Object.keys(r.input)))].filter(g=>!Object.values(RECIPES).some(r=>r.output===g));
+// Owner, 11 December 2026: a clear view of rations, not only the stock.
+function foodRationsPanel(){
+ const o=foodOutlook(state,state.player);
+ const rows=[{label:'Grain',icons:goodsPortrait('grain'),eaters:o.eaters.grain,arriving:o.domestic.grain+o.bought.grain,store:o.stock.grain,spare:o.spare.grain},
+  {label:'Meat and fish',icons:goodsPortrait('meat')+goodsPortrait('fish'),eaters:o.eaters.protein,arriving:o.domestic.meat+o.domestic.fish+o.bought.meat+o.bought.fish,store:o.stock.meat+o.stock.fish,spare:o.spare.meat+o.spare.fish,
+  split:k=>k==='arriving'?[o.domestic.meat+o.bought.meat,o.domestic.fish+o.bought.fish]:[o[k].meat,o[k].fish]}];
+ const cell=(r,k,v)=>r.split?`${v}<small>${r.split(k).map((q,i)=>q+(i?' fish':' meat')).join(' · ')}</small>`:v;
+ const warning=foodWarningText(o,10),status=warning?warning.replace('Food warning — ',''):'Rations are covered for at least the next 10 turns.';
+ return `<section class="food-rations"><h3>Food rations</h3><table><thead><tr><th></th><th>Eat each turn</th><th>Arriving</th><th>In store</th><th>Left after meal</th></tr></thead><tbody>${rows.map(r=>`<tr class="${r.arriving+r.store<r.eaters?'short':''}"><th>${r.icons}${r.label}</th><td>${r.eaters}</td><td>${cell(r,'arriving',r.arriving)}</td><td>${cell(r,'stock',r.store)}</td><td>${cell(r,'spare',r.spare)}</td></tr>`).join('')}</tbody></table><p class="${o.firstStarve||o.firstSick?'notice':'muted'}">${status[0].toUpperCase()+status.slice(1)}</p><p class="muted">Each regiment, ship and worker eats one food a turn. A worker given the wrong kind is unfit to work; with no food at all, people starve.</p></section>`;
+}
+function baseResourcesPanel(n,incoming,plan){
+ const rows=BASE_RESOURCES.map(g=>({g,store:n.stock[g]??0,arriving:incoming[g]??0,left:plan.stock[g]??0})).filter(r=>r.store||r.arriving);
+ return `<section class="base-resources"><h3>Base resources available</h3>${rows.length?`<div class="stock">${rows.map(r=>`<span>${goodsPortrait(r.g)}${nameOf(r.g)} <b>${r.store+r.arriving}</b><small>${r.store} in store${r.arriving?' + '+r.arriving+' arriving':''} · ${r.left} left after orders</small></span>`).join('')}</div>`:'<p class="muted">No base resources in store or arriving this turn.</p>'}</section>`;
+}
 function researchFundingPanel(){
  const n=nation(),planned=n.projects.reduce((q,p)=>q+p.funding,0),available=spendableCash(n),gap=Math.max(0,planned-available);
  return `<section class="research-funding"><p>Research planned: $${planned.toLocaleString()} per turn. Available now, including credit: $${available.toLocaleString()}.</p>${gap?`<p class="notice">$${gap.toLocaleString()} short before trading. Planned funding is not guaranteed.</p>`:''}<p>Export offers are not guaranteed sales. Purchases and other spending can leave less money for research.</p></section>`;
@@ -314,7 +374,7 @@ function renderPanel(){
   if(!diplomaticCountries(state).includes(diplomacyCountry))diplomacyCountry=state.player;
   html='';
   if(state.pendingDiplomacy)html+='<p>Answer these diplomatic decisions before continuing the turn.</p>';
-  if(state.pendingDiplomacy&&!state.incomingPeace?.length&&!state.incomingAlliances?.length&&state.pendingWarCalls?.[0]?.recipient!==state.player)html+=button('Continue turn','resolve');
+  if(diplomacyAnswered())html+=button('Continue turn','resolve');
   const call=state.pendingWarCalls?.[0];
   if(call?.recipient===state.player)html+=`<div class="card"><h3>${esc(nameOf(call.ally))} requests military support</h3><p>${call.defensive?'Your ally is defending against':'Your ally has attacked'} ${esc(nameOf(call.enemy))}. Accepting commits you to war against ${esc(nameOf(call.enemy))}.</p><p>Refusing breaks your alliance.${call.defensive?' Breaking this defensive obligation also harms your diplomatic reputation.':' There is no additional reputation penalty for declining this offensive invitation.'}</p>${button('Join the war','respondWarCall',{accept:true})}${button('Refuse and end alliance','respondWarCall',{accept:false})}</div>`;
   for(const offer of state.incomingAlliances??[]){
@@ -334,9 +394,9 @@ function renderPanel(){
   html=button('Choose destination on map','planArmy',{},!armySelection.length)+'<p>Select individual regiments, then choose an owned province or colony. Redeployment across your empire needs no ships. Orders resolve when the turn ends. Stationary regiments recover 20 health per turn, up to 100; moving or attacking regiments do not.</p>';
   if(!units.length)html+='<p>No regiments. Recruit them in Industry → Construction → Armoury.</p>';
   html+='<div class="army-roster">';
-  for(const u of units){const d=ARMY[u.type],p=state.provinces.find(p=>p.id===u.province),upgrade=armyUpgrade(n,u);html+=`<div class="card regiment-card">${militaryPortrait(u.type)}<div class="regiment-info">${button((armySelection.includes(u.id)?'✓ ':'')+nameOf(u.type),'selectRegiment',{id:u.id},false,armySelection.includes(u.id))}<p>${esc(p?.name??u.province)} · Health ${u.hp}% · Experience ${u.experience}</p><p>Fire ${d.firepower} · Melee ${d.melee} · Defence ${d.defence} · Range ${d.range} · Move ${d.move}</p><p>${u.order?esc(u.order.job==='upgradeTown'?'Town upgrade':u.order.job)+(u.order.province?' → '+esc(state.provinces.find(p=>p.id===u.order.province)?.name??u.order.province):''):u.defending?'Defending':'Available'}</p>${upgrade?button('Upgrade to '+nameOf(upgrade.type)+' ('+Object.entries(upgrade.goods).map(([g,q])=>q+' '+nameOf(g)).join(', ')+')','upgradeArmy',{unit:u.id}):''}${button('Show garrison','focusTile',{id:p.town})}${u.order?button('Cancel order','cancelArmy',{id:u.id}):''}</div></div>`;}
+  for(const u of units){const d=ARMY[u.type],p=state.provinces.find(p=>p.id===u.province),upgrade=armyUpgrade(n,u);html+=`<div class="card regiment-card">${militaryPortrait(u.type)}<div class="regiment-info">${button((armySelection.includes(u.id)?'✓ ':'')+nameOf(u.type),'selectRegiment',{id:u.id},false,armySelection.includes(u.id))}${medalBadge(regimentMedals(u))}<p>${esc(p?.name??u.province)} · Health ${u.hp}% · Experience ${u.experience??0}${nextMedalAt(u.experience)?' (next medal at '+nextMedalAt(u.experience)+')':''}</p><p>Fire ${d.firepower} · Melee ${d.melee} · Defence ${d.defence} · Range ${d.range} · Move ${d.move}</p><p>${u.order?esc(u.order.job==='upgradeTown'?'Town upgrade':u.order.job)+(u.order.province?' → '+esc(state.provinces.find(p=>p.id===u.order.province)?.name??u.order.province):''):u.defending?'Defending':'Available'}</p>${upgrade?button('Upgrade to '+nameOf(upgrade.type)+' ('+Object.entries(upgrade.goods).map(([g,q])=>q+' '+nameOf(g)).join(', ')+')','upgradeArmy',{unit:u.id}):''}${button('Show garrison','focusTile',{id:p.town})}${u.order?button('Cancel order','cancelArmy',{id:u.id}):''}</div></div>`;}
   html+='</div>';
-  if(units.some(u=>armySelection.includes(u.id)))html+=`<label>Destination <select id="armyDestination">${state.provinces.filter(p=>militaryController(state,p)===state.player).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label><div class="actions">${button('Redeploy selected','deployArmy')}${button('Done this turn','armyOrder',{job:'done'})}${button('Defend','armyOrder',{job:'defend'})}${button('Wake','armyOrder',{job:'wake'})}</div>`;
+  if(units.some(u=>armySelection.includes(u.id)))html+=`<label>Destination <select id="armyDestination">${state.provinces.filter(p=>militaryController(state,p)===state.player).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label><div class="actions">${button('Redeploy selected','deployArmy')}${button('Defend','armyOrder',{job:'defend'})}${button('Wake','armyOrder',{job:'wake'})}</div>`;
   const choices=landAttackChoices(state,state.player,armySelection),eligible=choices.filter(c=>c.allowed);
   if(armySelection.length){
    html+='<h3>Land attack</h3><p>Attack from a bordering province, or from an owned port through an established beachhead. Selected regiments must have no other orders. Attacks resolve after the turn ends.</p>';
@@ -382,11 +442,18 @@ function renderPanel(){
    html+='</div>';
   }
  }else if(currentPanel==='industry'){
-  const plan=productionPlan(n,{incoming:transport(state,state.player).incoming}),automatic=Object.values(plan.extra).reduce((a,b)=>a+b,0)*2;
-  html=`<div class="tabs">${['production','labour','construction'].map(tab=>button(({production:'Workshops',labour:'Workers',construction:'Recruitment'})[tab],'industryTab',{tab},false,industryTab===tab)).join('')}</div><section class="industry-summary"><b>${labour(n)-plan.remaining} / ${labour(n)} labour working</b><span>${automatic} automatically assigned · ${plan.remaining} idle</span></section><p class="muted">Last turn’s orders continue by default. Forecast includes connected domestic deliveries.</p>${button(n.autoProduction?'Spare labour: automatic':'Spare labour: manual','autoProduction')}<details class="warehouse-ledger"><summary>Warehouse · available materials</summary>${stockPanel()}</details>`;
+  const incoming=transport(state,state.player).incoming,plan=productionPlan(n,{incoming}),automatic=Object.values(plan.extra).reduce((a,b)=>a+b,0)*2;
+  html=`<div class="tabs">${['production','labour','construction'].map(tab=>button(({production:'Workshops',labour:'Workers',construction:'Recruitment'})[tab],'industryTab',{tab},false,industryTab===tab)).join('')}</div><section class="industry-summary"><b>${labour(n)-plan.remaining-automatic} / ${labour(n)} labour ordered</b><span>${plan.remaining+automatic} free${automatic?` · ${automatic} put to work at end of turn if still free`:''}</span></section>${baseResourcesPanel(n,incoming,plan)}${foodRationsPanel()}<p class="muted">Last turn’s orders continue by default. Forecast includes connected domestic deliveries.</p>${button(n.autoProduction?'Spare labour: automatic':'Spare labour: manual','autoProduction')}<details class="warehouse-ledger"><summary>Warehouse · available materials</summary>${stockPanel()}</details>`;
+  // Owner, 11 December 2026: "When insufficient resources limit an amount made that
+  // number should drop to reflect reality". The stepper shows what will be made;
+  // the standing order behind it is kept and resumes when supplies allow.
+  const made=key=>plan.orders[key]-plan.extra[key];
+  const shortfallNote=(key,r)=>{const ordered=n.orders.production[key]??0;if(made(key)>=ordered)return '';
+   const short=Object.entries(r.input).filter(([g,q])=>(plan.stock[g]??0)<q).map(([g])=>nameOf(g));
+   return `<small class="shortfall">${ordered} ordered · only ${made(key)} possible: ${short.length?'short of '+short.join(' and '):'not enough labour'}</small>`;};
   if(industryTab==='production')for(const [key,r] of Object.entries(RECIPES)){
    const locked=r.tech&&!n.known.includes(r.tech);
-   html+=`<article class="workshop ${locked?'locked':''}">${goodsPortrait(r.output)}<div class="workshop-info"><b>${nameOf(r.output)}</b><small>${Object.entries(r.input).map(([g,q])=>q+' '+nameOf(g)).join(' + ')} → 1 ${nameOf(r.output)}</small><span>In store: ${n.stock[r.output]} · Planned: ${plan.orders[key]}${plan.extra[key]?' ('+plan.extra[key]+' auto)':''}</span>${locked?'<small>Requires '+esc(TECHS[r.tech].name)+'</small>':`<small>${plan.orders[key]*2} labour · Standing order</small>${qty(n.orders.production[key]??0,'produce',{recipe:key})}`}</div></article>`;
+   html+=`<article class="workshop ${locked?'locked':''}">${goodsPortrait(r.output)}<div class="workshop-info"><b>${nameOf(r.output)}</b><small>${Object.entries(r.input).map(([g,q])=>q+' '+nameOf(g)).join(' + ')} → 1 ${nameOf(r.output)}</small><span>In store: ${n.stock[r.output]} · Planned: ${plan.orders[key]}${plan.extra[key]?' ('+plan.extra[key]+' auto)':''}</span>${locked?'<small>Requires '+esc(TECHS[r.tech].name)+'</small>':`<small>${plan.orders[key]*2} labour · Standing order</small>${shortfallNote(key,r)}${qty(made(key),'produce',{recipe:key})}`}</div></article>`;
   }
   if(industryTab==='labour'){
    html+='<details class="warehouse-ledger"><summary>Food and worker supplies</summary>'+workforceSupplyPanel()+'</details>';
@@ -400,7 +467,7 @@ function renderPanel(){
     if(key==='merchant'&&!n.known.includes('22')||key==='railBuilder'&&!n.known.includes('65'))continue;
     const c=kind==='civilian'?def:def.cost;
     const portrait=kind==='army'?militaryPortrait(key):kind==='ship'?'<span class="ship-portrait" aria-hidden="true"></span>':`<span class="civilian-portrait" aria-hidden="true" style="--portrait:${({builder:0,engineer:1,explorer:2,merchant:3,spy:4,railBuilder:1})[key]??0}"></span>`;
-    html+=`<article class="recruit-card">${portrait}<div><b>${nameOf(key)}</b><small>${c.cash?'$'+c.cash+' · ':''}${Object.entries(c.goods).map(([g,q])=>q+' '+nameOf(g)).join(', ')}${Object.keys(c.workers).length?' · 1 worker':''}</small>${button('Recruit','recruitUnit',{kind,unit:key})}</div></article>`;
+    html+=`<article class="recruit-card">${portrait}<div><b>${nameOf(key)}</b><small>${c.cash?'$'+c.cash+' · ':''}${Object.entries(c.goods).map(([g,q])=>q+' '+nameOf(g)).join(', ')}${Object.keys(c.workers).length?' · 1 worker':''}</small>${recruitControl(kind,key)}</div></article>`;
    }
   }
   const pending=state.construction.filter(c=>c.owner===state.player);if(pending.length)html+='<h3>Arriving next turn</h3>'+pending.map(c=>`<p>${nameOf(c.type)}</p>`).join('');
@@ -483,10 +550,10 @@ document.addEventListener('click',e=>{if(pointerStartedOnMap&&e.detail>0){pointe
  case 'upgradeArmy':issue({type:'upgradeArmy',unit:a.unit});break;
  case 'cancelArmy':issue({type:'army',units:[a.id],job:'cancel'});break;
  case 'deployArmy':issue({type:'army',units:armySelection,job:'deploy',province:$('armyDestination').value});break;
- case 'respondWarCall':issue({type:'respondWarCall',...a});break;
+ case 'respondWarCall':issue({type:'respondWarCall',...a});continueAfterDiplomacy();break;
  case 'offerAlliance':issue({type:'offerAlliance',...a});break;
- case 'respondAlliance':issue({type:'respondAlliance',...a});break;
- case 'respondPeace':issue({type:'respondPeace',...a});break;
+ case 'respondAlliance':issue({type:'respondAlliance',...a});continueAfterDiplomacy();break;
+ case 'respondPeace':issue({type:'respondPeace',...a});continueAfterDiplomacy();break;
  case 'offerMinorJoin':issue({type:'offerMinorJoin',...a});break;
  case 'offerPeace':issue({type:'offerPeace',...a});break;
  case 'declareWar':issue({type:'declareWar',...a});break;
@@ -514,6 +581,12 @@ document.addEventListener('click',e=>{if(pointerStartedOnMap&&e.detail>0){pointe
  case 'recruitWorker':issue({type:'recruitWorker',quantity:1});break;
  case 'trainWorker':issue({type:'trainWorker',worker:a.worker});break;
  case 'recruitUnit':issue({type:'recruitUnit',...a});break;
+ case 'recruitCount':{
+  const {count}=recruitedThisTurn(a.kind,a.unit);
+  if(a.value<count){issue({type:'cancelRecruit',kind:a.kind,unit:a.unit});break;}
+  const lacking=recruitShortfall(nation(),a.kind,a.unit);
+  if(lacking.length){showShortfall(`${nameOf(a.unit)} cannot be recruited`,lacking);break;}
+  issue({type:'recruitUnit',kind:a.kind,unit:a.unit});break;}
  case 'knowledgeFlags':toast('Known abroad: '+technologySources(state,nation(),a.tech).map(n=>n.name+(n.spy?' (spy assisting)':'')).join(', '));break;
  case 'toggleProjects':researchProjectsExpanded=!researchProjectsExpanded;renderPanel();break;
  case 'researchLeaf':researchLeaf=a.leaf;renderPanel();document.querySelector('#panel').scrollTop=0;break;
@@ -555,7 +628,7 @@ function replaceSoloCampaign(next){
 mainMenu=createMainMenu({
  context:()=>({saved:soloAvailable,nation:nation().name,year:state.year,room:!!localStorage.getItem('imperial-ambitions-online-v1')}),
  onContinue:enterSoloCampaign,
- onNew:player=>replaceSoloCampaign(createGame({player,transportModel:'ports'})),
+ onNew:player=>replaceSoloCampaign(createGame({player,transportModel:'ports',seed:newMapSeed()})),
  onImport:async file=>{if(file.size>MAX_SAVE_BYTES)throw Error('Save file is too large.');replaceSoloCampaign(loadGame(await file.text()));},
  onMultiplayer:()=>multiplayer.open()
 });
@@ -578,7 +651,7 @@ multiplayer=createMultiplayer({
  error:toast
 });
 home();render();selectNextAvailable(false);
-if(storedCampaign.failure)mountSaveRecovery({failure:storedCampaign.failure,storage,key:SAVE,load:loadGame,serialize:saveGame,create:()=>createGame({transportModel:'ports'}),exportFile});
+if(storedCampaign.failure)mountSaveRecovery({failure:storedCampaign.failure,storage,key:SAVE,load:loadGame,serialize:saveGame,create:()=>createGame({transportModel:'ports',seed:newMapSeed()}),exportFile});
 if('serviceWorker'in navigator&&!new URLSearchParams(location.search).has('native'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 
 

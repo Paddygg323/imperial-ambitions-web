@@ -7,7 +7,7 @@ import {surfaceSites,surfacePatch,readSurfaceTextures,seaTextureStrength,drawTow
 import {TERRAIN_SURFACES,groundPatterns,drawBiome} from './terrain-art.mjs';
 import {createMiniAtlas,seaSurface,atlasCompass} from './royal-map-art.mjs';
 import {coastlineGeometry} from './coastline.mjs';
-import {provinceBorderEdges,drawProvinceBorders} from './map-borders.mjs';
+import {provinceBorderEdges,drawProvinceBorders,drawNewWorldOwnership} from './map-borders.mjs';
 import {selectionRing,labelPlacer,developmentMark} from './cartography.mjs';
 import {pendingArmyOrderGroups} from './map-orders.mjs';
 import {emptySurveyTiles} from './exploration-markers.mjs';
@@ -15,7 +15,8 @@ import {MILITARY_ATLAS,drawMilitarySprite} from './military-art.mjs';
 import {SHIP_ATLAS,drawShipSprite,fleetPortraitShip,shipSpriteLayout,shipSpriteHit} from './ship-art.mjs';
 import {seaKnowledge} from './sea-knowledge.mjs';
 import {drawCultivation,drawDevelopment} from './development-art.mjs';
-import {fleetAnchor,fleetDisplayLocation,seaName,drawTent} from './map-markers.mjs';
+import {fleetAnchor,fleetDisplayLocation,seaName,drawTent,drawPort,HARBOUR_ART} from './map-markers.mjs';
+import {portExit} from './river-routes.mjs';
 import {terrainPixels} from './terrain-blend.mjs';
 import {TERRAIN_RESOURCE} from './rules.mjs';
 import {riverDirections,riverNeighbor} from './river-routes.mjs';
@@ -30,6 +31,7 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
  const desert=new Image();desert.src=new URL('./assets/royal-desert.png',import.meta.url).href;desert.onload=()=>{surfaceTextures=null;terrainCache.clear();draw();};
  const groundArt=new Image();groundArt.src=new URL('./assets/royal-ground.png',import.meta.url).href;groundArt.onload=()=>{surfaceTextures=null;terrainCache.clear();draw();};
  const ruralArt=new Image();ruralArt.src=new URL('./assets/rural-landscape.png',import.meta.url).href;ruralArt.onload=()=>draw();
+ const harbourArt=new Image();harbourArt.src=new URL(HARBOUR_ART,import.meta.url).href;harbourArt.onload=()=>draw();
  const townArt=new Image();townArt.src=new URL('./assets/towns-forts.png',import.meta.url).href;townArt.onload=()=>draw();
  const biomes=new Image();biomes.src=new URL('./assets/royal-biomes.png',import.meta.url).href;biomes.onload=()=>draw();
  const oceanArt=new Image();oceanArt.src=new URL('./assets/royal-ocean.png',import.meta.url).href;oceanArt.onload=()=>{paintedSea=ctx.createPattern(oceanArt,'repeat');draw();};
@@ -146,11 +148,12 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
     }
     if(!reviewedTile||!ownsDevelopmentArtwork(resource))drawDevelopment(ctx,development,t,resource,x,y,scale,overseasDevelopment);
     if(resource&&(t.id===selected||scale>=66&&t.level>0))developmentMark(ctx,t,x-scale*.30,y-scale*.10,scale);
+    // The harbour is drawn before the mineral name so it never covers the label.
+    if(t.port){const exit=portExit(s,t,{index:ix}),[ex,ey]=(exit?.id??'').split(',').map(Number),to=exit&&Number.isFinite(ex)?screen({x:ex,y:ey}):null;drawPort(ctx,x,y,scale,to?Math.atan2(to.y-y,to.x-x):Math.PI/4,harbourArt,to?Math.hypot(to.x-x,to.y-y):scale);}
     // Mineral silhouettes are easily confused with ordinary rocky terrain.
     // Label only known deposits; never reveal an unprospected mineral.
     const mineralName=({iron:'Iron',copper:'Copper',tin:'Tin',coal:'Coal',gold:'Gold',silver:'Silver',gems:'Gems',diamonds:'Diamonds'})[resource];
     if(mineralName&&scale>=35){ctx.save();ctx.font='600 11px Georgia';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineWidth=3;ctx.strokeStyle='#f2e7cbd9';ctx.fillStyle='#273b3b';ctx.strokeText(mineralName,x+scale*.12,y+scale*.36);ctx.fillText(mineralName,x+scale*.12,y+scale*.36);ctx.restore();}
-    if(t.port){ctx.fillStyle='#234e6a';ctx.font='16px Georgia';ctx.fillText('⚓\uFE0E',x+scale*.28,y-scale*.25);}
     if(t.purchasedBy&&s.nations[t.purchasedBy]){const fx=x+scale*.25,fy=y+2;ctx.strokeStyle='#352f24';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(fx,fy);ctx.lineTo(fx,fy+13);ctx.stroke();ctx.fillStyle=s.nations[t.purchasedBy].color;ctx.fillRect(fx,fy,9,6);ctx.strokeRect(fx,fy,9,6);}
    }
    if(scale<20&&s.provinces.some(p=>p.town===t.id&&s.nations[p.owner]?.capital===t.id)){ctx.fillStyle=s.nations[t.owner]?.color??'#dfd1ac';ctx.strokeStyle='#35443b';ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,scale<10?2:3,0,Math.PI*2);ctx.fill();ctx.stroke();}
@@ -168,6 +171,11 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
   // Keep province boundaries legible at every zoom; national colours sit above
   // the lighter internal boundaries and stay on their own side of the frontier.
   const ownershipColor=id=>s.nations[id]?.alive===false?'#a29d8f':s.nations[id]?.color??'#9b8865';
+  // Paddy, 12 December 2026: "Borders still need work. I'm looking at my new world
+  // provinces and its hard to make out which ones I have and which I need to take
+  // still". New World land is washed by owner: a faint tint of the Great Power's colour
+  // on colonies, a sepia shade on land tribes still hold. The Old World is unchanged.
+  drawNewWorldOwnership(ctx,s,visibleIds,screen,scale,hex,w,h);
   drawProvinceBorders(ctx,provinceBorderEdges(s.tiles,ix,visibleIds),screen,scale,ownershipColor);
   ctx.restore();
   const unchartedSea=s.seas?.cellZones['28,28'],unchartedLand=ix.get('28,28');
@@ -232,7 +240,7 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
    const bounds=scale>=20?shipSpriteLayout(portrait.type,x,y+15,shipSize)?.destination:null;
    fleetHits.push({tile:key,ships:ships.map(ship=>ship.id),x,y,bounds});
    if(ships.some(ship=>selectedShips().includes(ship.id)))selectionRing(ctx,x,y,Math.max(21,scale*.46),Math.max(18,scale*.37));
-   if(ships.some(ship=>ship.order?.job==='sail')){ctx.save();ctx.strokeStyle='#e7d79a';ctx.lineWidth=1.3;ctx.setLineDash([3,3]);ctx.beginPath();ctx.ellipse(x,y,Math.max(16,scale*.40),Math.max(12,scale*.29),0,0,Math.PI*2);ctx.stroke();ctx.restore();}
+   if(ships.some(ship=>ship.order?.job==='sail'||ship.order?.job==='beachhead')){ctx.save();ctx.strokeStyle='#e7d79a';ctx.lineWidth=1.3;ctx.setLineDash([3,3]);ctx.beginPath();ctx.ellipse(x,y,Math.max(16,scale*.40),Math.max(12,scale*.29),0,0,Math.PI*2);ctx.stroke();ctx.restore();}
    if(scale<20){ctx.fillStyle=s.nations[s.player].color;ctx.beginPath();ctx.arc(x,y,3,0,Math.PI*2);ctx.fill();continue;}
    drawShipSprite(ctx,shipArt,portrait.type,x,y+15,shipSize,s.nations[portrait.owner]?.color);
    ctx.fillStyle='#fff4d5';ctx.font='bold 10px system-ui';ctx.textAlign='center';ctx.fillText(String(ships.length),x,y+24);
@@ -258,7 +266,7 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
  let pointers=new Map(),dragged=false,start=null,pinch=0;
  canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});start={x:e.clientX,y:e.clientY};dragged=false;if(pointers.size===2){const [a,b]=[...pointers.values()];pinch=Math.hypot(a.x-b.x,a.y-b.y);}});
  canvas.addEventListener('pointermove',e=>{if(!pointers.has(e.pointerId)){if(planningFleet()){const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let best=null,d=scale*.6;for(const t of getState().tiles){if(!visible(getState(),getState().player,t))continue;const p=screen(t),distance=Math.hypot(p.x-x,p.y-y);if(distance<d){d=distance;best=t;}}hoverTile=best?.id??null;hoverPoint={x,y};canvas.style.cursor=best?(fleetTarget(best.id)?.valid?'crosshair':'not-allowed'):'pointer';draw();}return;}const old=pointers.get(e.pointerId),prior=[...pointers.values()],mid=prior.length===2?{x:(prior[0].x+prior[1].x)/2,y:(prior[0].y+prior[1].y)/2}:null;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===2){const [a,b]=[...pointers.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(pinch>0){const r=canvas.getBoundingClientRect();zoomAt(d/pinch,mid.x-r.left,mid.y-r.top);cx-=((a.x+b.x)/2-mid.x)/scale;cy-=((a.y+b.y)/2-mid.y)/scale;}pinch=d;dragged=true;}else{cx-=(e.clientX-old.x)/scale;cy-=(e.clientY-old.y)/scale;if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>6)dragged=true;}draw();});
- canvas.addEventListener('pointerup',e=>{const wasSingle=pointers.size===1;pointers.delete(e.pointerId);if(!dragged&&wasSingle){const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;if(onMapTap())return;const attack=attackHits.find(a=>Math.hypot(a.mid.x-x,a.mid.y-y)<30||a.points.some(p=>Math.hypot(p.x-x,p.y-y)<14));if(attack){onArmyOrder(attack.units);draw();return;}const hits=planningFleet()?[]:[...fleetHits.filter(f=>shipSpriteHit(f,x,y)),...civilianHits.filter(c=>Math.abs(c.x-x)<18&&Math.abs(c.y-y)<26),...armyHits.filter(a=>Math.abs(a.x-x)<22&&Math.abs(a.y-y)<28)].sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y));const hit=hits[0];if(hit){selected=hit.tile;onSelect(hit.tile,hit.id??null,hit.units,hit.ships);draw();return;}let best=null,d=scale*.6;for(const t of getState().tiles){if(!visible(getState(),getState().player,t))continue;const p=screen(t),dist=Math.hypot(p.x-x,p.y-y);if(dist<d){d=dist;best=t;}}if(best){selected=best.id;onSelect(best.id);draw();}else {const knowledge=seaKnowledge(getState());let sea=null,dist=scale*.6;for(const [id,zone] of Object.entries(getState().seas?.cellZones??{})){const [tx,ty]=id.split(',').map(Number),p=screen({x:tx,y:ty}),d=Math.hypot(p.x-x,p.y-y);if(d<dist&&knowledge.known.has(zone)){dist=d;sea=zone;}}if(!sea||!onSea(sea))onBackground();}}});
+ canvas.addEventListener('pointerup',e=>{const wasSingle=pointers.size===1;pointers.delete(e.pointerId);if(!dragged&&wasSingle){const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;const attack=attackHits.find(a=>Math.hypot(a.mid.x-x,a.mid.y-y)<30||a.points.some(p=>Math.hypot(p.x-x,p.y-y)<14));const hits=planningFleet()?[]:[...fleetHits.filter(f=>shipSpriteHit(f,x,y)),...civilianHits.filter(c=>Math.abs(c.x-x)<18&&Math.abs(c.y-y)<26),...armyHits.filter(a=>Math.abs(a.x-x)<22&&Math.abs(a.y-y)<28)].sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y));const hit=hits[0];if(onMapTap({unit:!!(attack||hit)}))return;if(attack){onArmyOrder(attack.units);draw();return;}if(hit){selected=hit.tile;onSelect(hit.tile,hit.id??null,hit.units,hit.ships);draw();return;}let best=null,d=scale*.6;for(const t of getState().tiles){if(!visible(getState(),getState().player,t))continue;const p=screen(t),dist=Math.hypot(p.x-x,p.y-y);if(dist<d){d=dist;best=t;}}if(best){selected=best.id;onSelect(best.id);draw();}else {const knowledge=seaKnowledge(getState());let sea=null,dist=scale*.6;for(const [id,zone] of Object.entries(getState().seas?.cellZones??{})){const [tx,ty]=id.split(',').map(Number),p=screen({x:tx,y:ty}),d=Math.hypot(p.x-x,p.y-y);if(d<dist&&knowledge.known.has(zone)){dist=d;sea=zone;}}if(!sea||!onSea(sea))onBackground();}}});
  canvas.addEventListener('pointerleave',()=>{hoverTile=null;hoverPoint=null;canvas.style.cursor='';draw();});
  canvas.addEventListener('pointercancel',e=>{pointers.delete(e.pointerId);dragged=true;});
  canvas.addEventListener('wheel',e=>{e.preventDefault();const r=canvas.getBoundingClientRect();zoomAt(e.deltaY>0?.9:1.1,e.clientX-r.left,e.clientY-r.top);},{passive:false});

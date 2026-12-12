@@ -105,8 +105,10 @@ export function settleTransportInterception(network,rows,outcome){
  return removed;
 }
 
-export function productionBudget(n){
- const stock={...n.stock};let remaining=labour(n),errors=[];
+// incoming: deliveries arriving this turn. They reach the stockpile before the
+// workshops run, so an order may count on them, as the Industry forecast does.
+export function productionBudget(n,{incoming={}}={}){
+ const stock={...n.stock};for(const [g,q] of Object.entries(incoming))stock[g]=(stock[g]??0)+q;let remaining=labour(n),errors=[];
  for(const [key,amount] of Object.entries(n.orders.production)){
   const r=RECIPES[key];if(!r||!Number.isInteger(amount)||amount<0||amount>999){errors.push('Invalid production');continue;}
   if(amount&&r.tech&&!has(n,r.tech))errors.push('Research required for '+key);
@@ -121,7 +123,7 @@ export function feed(s,id,report,consumed){
  const n=s.nations[id],stock=n.stock;
  const consumers=[...s.armies.filter(u=>u.owner===id),...s.ships.filter(u=>u.owner===id),...n.workers];
  function eat(g){if(stock[g]>0){stock[g]--;if(consumed)consumed[g]++;return true;}return false;}
- const starving=[];let sick=0;
+ const starving=[];let sick=0;const wrongFood={grain:0,protein:0};
  for(let i=0;i<consumers.length;i++){
   const u=consumers[i],grain=u.diet==='grain'||(!u.diet&&i%2===0);
   const desired=grain?['grain']:['meat','fish'];
@@ -131,11 +133,15 @@ export function feed(s,id,report,consumed){
   if(u.type in WORKERS){
    let luxury=true;const want=WORKERS[u.type].luxury;
    if(want)luxury=n.simpleLuxuries?['sugar','cigars','hats'].some(eat):eat(want);
-   u.fit=(n.simpleFood||correct)&&luxury;if(!u.fit)sick++;
+   u.fit=(n.simpleFood||correct)&&luxury;if(!u.fit)sick++;if(!n.simpleFood&&!correct)wrongFood[grain?'grain':'protein']++;
   }
  }
  n.workers=n.workers.filter(u=>!starving.includes(u.id));s.armies=s.armies.filter(u=>!starving.includes(u.id));s.ships=s.ships.filter(u=>!starving.includes(u.id));
- report.push({kind:'food',population:consumers.length,starved:starving.length,sick,remaining:{grain:stock.grain,meat:stock.meat,fish:stock.fish}});
+ // Owner, 11 December 2026: starvation and wrong-food sickness are news, not only a ledger line.
+ const unfed=wrongFood.grain+wrongFood.protein,lines=[];
+ if(starving.length)lines.push(`${starving.length} ${starving.length===1?'person':'people'} starved for lack of any food`);
+ if(unfed)lines.push(`${unfed} ${unfed===1?'worker':'workers'} ate the wrong food and ${unfed===1?'was':'were'} unfit to work (${[wrongFood.protein&&'meat and fish',wrongFood.grain&&'grain'].filter(Boolean).join(' and ')} ran out)`);
+ report.push({kind:'food',population:consumers.length,starved:starving.length,sick,wrongFood,remaining:{grain:stock.grain,meat:stock.meat,fish:stock.fish},...(lines.length?{text:'Food: '+lines.join('; ')+'.'}:{})});
 }
 
 export function deliver(n,network,report){

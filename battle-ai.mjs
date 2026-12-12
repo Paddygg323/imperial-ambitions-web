@@ -54,12 +54,15 @@ export function chooseBattleAction(b,nation){
  }
  // Manual p63: against an unreinforced fort, draw its shot with infantry
  // before moving light artillery into its firing zone. No combat-rule changes.
- const diversion=side===0&&b.fortification&&enemies.length&&enemies.every(u=>u.emplaced)&&placed.some(u=>u.state===0&&ARMY[u.type].category===8);
+ // ai-temperaments revision 3: the diversion also applies when some defenders
+ // have sallied; the live emplacement still outranges Horse Artillery.
+ const emplacements=side===0&&b.fortification?enemies.filter(e=>e.emplaced&&e.state===0):[];
+ const diversion=side===0&&b.fortification&&emplacements.length&&placed.some(u=>u.state===0&&ARMY[u.type].category===8);
  const bait=diversion?placed.filter(u=>u.state===0&&ARMY[u.type].category<8&&regimentStats(u).firepower>0&&u.type!=='general').sort((a,c)=>a.hp-c.hp||a.id.localeCompare(c.id))[0]:null;
- const readyEmplacements=diversion?enemies.filter(u=>u.state===0&&u.fireReady):[];
+ const readyEmplacements=diversion?emplacements.filter(u=>u.fireReady):[];
  if(bait&&readyEmplacements.length&&!bait.done&&bait.fireReady&&bait.moveLeft>0){
-  let destination=bait.tile,nearest=Math.min(...enemies.map(e=>distance(bait.tile,e.tile)));
-  for(const tile of openFieldPaths(b,bait.id).keys()){const d=Math.min(...enemies.map(e=>distance(tile,e.tile)));if(d<nearest){nearest=d;destination=tile;}}
+  let destination=bait.tile,nearest=Math.min(...emplacements.map(e=>distance(bait.tile,e.tile)));
+  for(const tile of openFieldPaths(b,bait.id).keys()){const d=Math.min(...emplacements.map(e=>distance(tile,e.tile)));if(d<nearest){nearest=d;destination=tile;}}
   if(destination!==bait.tile)return {type:'move',unit:bait.id,tile:destination};
  }
  let best=null;
@@ -91,9 +94,13 @@ export function chooseBattleAction(b,nation){
  if(closedFort&&!activeGuns&&!best&&!b.retreating?.[side])return {type:'retreat'};
  // Concentrate on a damaged section instead of scattering bombardment.
  // Defenders preserve their own walls. This is rebuild policy, not native AI.
+ // Native LaFireOn: a broken emplacement collapses the wall in front of it, so
+ // a gun that can still reach a firing position on a live emplacement moves
+ // there instead of chipping at a full wall section (5-9 damage a shot).
+ const approaching=u=>{if(!emplacements.length||!u.moveLeft||![8,9].includes(ARMY[u.type].category))return false;const d=firingRoutes(b,u,emplacements).get(u.tile);return d!==undefined&&d>0;};
  if(side===0&&b.fortification){
   const shots=[];
-  for(const u of available)for(let tile=b.width;tile<b.cells.length;tile++)if(canBombardWall(b,u,tile)){
+  for(const u of available)if(!approaching(u))for(let tile=b.width;tile<b.cells.length;tile++)if(canBombardWall(b,u,tile)){
    const health=b.fortification.segments[wallSegment(b,tile)];
    const proximity=Math.min(...enemies.map(e=>distance(tile,e.tile)));
    shots.push({unit:u.id,tile,score:health+proximity*5});
@@ -107,13 +114,16 @@ export function chooseBattleAction(b,nation){
   const def=regimentStats(u),isGeneral=u.type==='general';
   
   const siegeGun=closedFort&&[8,9].includes(def.category);
-  // Keep infantry out of the killing ground until artillery opens a breach.
-  if(closedFort&&!siegeGun&&!isGeneral&&u!==bait)continue;
-  const goals=isGeneral?placed.filter(t=>t.id!==u.id&&[0,1].includes(t.state)&&t.effective<t.hp):enemies;
+  // Keep infantry out of the killing ground until artillery opens a breach,
+  // but meet defenders who sally outside the wall: otherwise they cut down the
+  // siege guns while the line stands idle (ai-temperaments revision 3 traces).
+  const sallied=closedFort&&!siegeGun&&!isGeneral&&u!==bait?enemies.filter(e=>!e.emplaced&&!fortCrossing(b,u.tile,e.tile)):null;
+  if(sallied&&!sallied.length)continue;
+  const goals=isGeneral?placed.filter(t=>t.id!==u.id&&[0,1].includes(t.state)&&t.effective<t.hp):sallied??enemies;
   if(!goals.length)continue;
   const desired=isGeneral?1:def.firepower>0?regimentRange(u):1;
-  const focus=siegeGun&&!diversion?siegeBreachTile(b):null;
-  const routes=!isGeneral?firingRoutes(b,u,enemies,focus):null;
+  const focus=siegeGun&&!diversion&&!emplacements.length?siegeBreachTile(b):null;
+  const routes=!isGeneral?firingRoutes(b,u,siegeGun&&emplacements.length?emplacements:goals,focus):null;
   const rank=tile=>{
    const nearest=Math.min(...goals.map(t=>distance(tile,t.tile)));
    let score=Math.max(0,nearest-desired)*100+nearest;

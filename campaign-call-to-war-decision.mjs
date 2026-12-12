@@ -23,7 +23,8 @@ export function campaignCallToWarDecision(s,recipient,ally,enemy,{defensive,stre
   if(strengths===undefined){if(s.transportModel!=='ports')throw Error('Verified port transport required');if(!cache.has(id))cache.set(id,campaignReinforcementForecast(s,id).strength);}
   const value=(strengths===undefined?cache.get(id):strengths[id])?.[branch];if(!Number.isFinite(value))throw Error('Verified strategic strength required for '+id);return value;
  };
- const enemyAllies=NATIONS.map(([id])=>id).filter(id=>(s.alliances??[]).some(pair=>pair.includes(enemy)&&pair.includes(id)&&id!==enemy));
+ // An eliminated ally has no army or transport network to rate.
+ const enemyAllies=NATIONS.map(([id])=>id).filter(id=>s.nations[id]?.alive&&(s.alliances??[]).some(pair=>pair.includes(enemy)&&pair.includes(id)&&id!==enemy));
  const military={own:rating(recipient),enemy:rating(enemy),support:rating(ally),allies:enemyAllies.map(rating)};
  const first=allianceMilitaryScore(military),total=s.provinces.filter(p=>p.old).length;
  const territorial=id=>allianceTerritorialFactor(s.provinces.filter(p=>p.old&&p.owner===id).length,total);

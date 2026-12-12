@@ -60,13 +60,13 @@ export function tacticalDistance(from,to,width=29,height=16){
 export function movementEdgeAllowed(b,from,to,side){
  const neighbours=tacticalNeighbours(from,b.width,b.height),direction=neighbours.indexOf(to);
  if(direction<0||to%b.width===(side===0?b.activeWidth-1:0))return false;
- for(const i of [(direction+5)%6,direction===5?0:1]){
-  const tile=neighbours[i];if(tile<0)continue;
-  const id=b.cells[tile].unit;if(!id)continue;
-  const occupant=b.units.find(u=>u.id===id);
-  if(occupant&&occupant.side!==side)return false;
- }
- return true;
+ // Owner, 10 December 2026: the original did not pin a regiment with an enemy to
+ // its east, and regiments can walk round a single enemy to flank it. A step is
+ // blocked only when enemies hold both tiles flanking it (squeezing through a
+ // one-tile gap). The recorded CalculateMoveMap cases tested neighbour 1 as a
+ // flank of every step and blocked on either flank; the owner rejected that.
+ const enemy=i=>{const tile=neighbours[i];if(tile<0)return false;const id=b.cells[tile].unit;return !!id&&b.units.find(u=>u.id===id)?.side!==side;};
+ return !(enemy((direction+5)%6)&&enemy((direction+1)%6));
 }
 
 // Native DeployUnit 0x620940: attacker columns 3..5, defender columns

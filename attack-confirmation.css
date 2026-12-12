@@ -8,6 +8,7 @@ dialog.attack-confirmation {
 .attack-confirmation::backdrop {background:#071c2c99}
 .attack-confirmation h2 {margin:0;font:20px/1.4 Georgia,serif;color:#392d1e}
 .attack-confirmation h2 span {display:block;font-weight:normal}
+.attack-confirmation .attack-cost {margin:8px 0 0;font:15px/1.4 Georgia,serif;color:#6b4a1f}
 .attack-confirmation h2 strong {display:block;margin-top:8px;font-size:29px;overflow-wrap:anywhere}
 .attack-confirmation-actions {display:flex;justify-content:center;gap:36px;margin-top:24px}
 .attack-confirmation-actions button {

@@ -16,7 +16,8 @@ export function campaignAllianceProposalDecision(s,recipient,proposer,{strengths
   if(strengths===undefined){if(s.transportModel!=='ports')throw Error('Verified port transport required');if(!cache.has(id))cache.set(id,campaignReinforcementForecast(s,id).strength);}
   const r=strengths===undefined?cache.get(id):strengths[id];if(!r||!Number.isFinite(r.border)||!Number.isFinite(r.nonborder))throw Error('Verified strategic strength required for '+id);return r;
  };
- const allies=NATIONS.map(([id])=>id).filter(id=>id!==recipient&&(s.alliances??[]).some(p=>p.includes(recipient)&&p.includes(id)));
+ // An eliminated ally has no army or transport network to rate.
+ const allies=NATIONS.map(([id])=>id).filter(id=>id!==recipient&&s.nations[id]?.alive&&(s.alliances??[]).some(p=>p.includes(recipient)&&p.includes(id)));
  const input={own:rating(recipient),allies:allies.map(rating),active:active.map(rating),relation:tradeRelation(s,recipient,proposer),counter:s.turn,threshold:allianceThreshold(n.ministers.foreign,n.ministers.defence),blocked:false};
  return {...allianceProposalDecision(input),input,allies,active};
 }

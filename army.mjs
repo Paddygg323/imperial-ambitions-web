@@ -3,16 +3,18 @@ import {militaryController} from './province-control.mjs';
 // water without ships. Enemy crossings require a separate invasion system.
 import {recoverStationaryArmies} from './army-recovery.mjs';
 import {planLandAttack,stageLandAttacks} from './land-attack.mjs';
+import {payForAttack,refundAttack} from './attack-cost.mjs';
 export function orderArmy(state,id,action){
  if(!Array.isArray(action.units)||!action.units.length||new Set(action.units).size!==action.units.length)throw Error('Select distinct regiments');
  const units=action.units.map(key=>state.armies.find(u=>u.id===key&&u.owner===id));
  if(units.some(u=>!u))throw Error('Regiment is not owned by this nation');
- if(action.job==='cancel'){for(const u of units)u.order=null;return;}
+ if(action.job==='cancel'){refundAttack(state,id,units);for(const u of units)u.order=null;return;}
  if(action.job==='wake'){for(const u of units){u.defending=false;if(u.order?.job==='defend')u.order=null;}return;}
  if(units.some(u=>u.order))throw Error('A selected regiment already has orders');
  if(action.job==='attack'){
   planLandAttack(state,id,action.units,action.province);
-  for(const u of units){u.defending=false;u.order={job:'attack',province:action.province};}
+  const paid=payForAttack(state,id,units);
+  for(const u of units){u.defending=false;u.order={job:'attack',province:action.province,paid};}
   return;
  }
  if(!['deploy','done','defend'].includes(action.job))throw Error('Unknown army order');

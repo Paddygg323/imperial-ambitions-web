@@ -47,3 +47,27 @@ export function drawProvinceBorders(ctx,edges,screen,scale,ownershipColor){
  }
  ctx.restore();
 }
+
+// New World ownership wash (see map.mjs). Colonies keep their artwork with a faint
+// tint of the owner's colour; land tribes still hold is shaded sepia and hatched, so it
+// reads as "not yet taken" whatever the player's colour. Unseen tiles are never marked.
+export function drawNewWorldOwnership(ctx,s,visibleIds,screen,scale,hex,w,h){
+ const oldWorld=new Map(s.provinces.map(p=>[p.id,!!p.old]));
+ const tribal=new Path2D(),colonies=new Map();
+ const r=scale*.5774,hexPath=(path,x,y)=>{for(let i=0;i<6;i++){const a=(i*60-30)*Math.PI/180,px=x+Math.cos(a)*r,py=y+Math.sin(a)*r;i?path.lineTo(px,py):path.moveTo(px,py);}path.closePath();};
+ for(const t of s.tiles){
+  if(!visibleIds.has(t.id)||oldWorld.get(t.province)!==false||!t.owner)continue;
+  const p=screen(t);if(p.x<-scale||p.y<-scale||p.x>w+scale||p.y>h+scale)continue;
+  const power=s.nations[t.owner];
+  if(power&&power.alive!==false){if(!colonies.has(power.color))colonies.set(power.color,new Path2D());hexPath(colonies.get(power.color),p.x,p.y);}
+  else hexPath(tribal,p.x,p.y);
+ }
+ ctx.save();
+ for(const [color,path] of colonies){ctx.globalAlpha=.16;ctx.fillStyle=color;ctx.fill(path);}
+ ctx.globalAlpha=.22;ctx.fillStyle='#4a2f17';ctx.fill(tribal);
+ ctx.clip(tribal);ctx.globalAlpha=.30;ctx.strokeStyle='#3b2812';ctx.lineWidth=Math.max(.8,scale*.022);
+ const step=Math.max(6,scale*.16);ctx.beginPath();
+ for(let x=-h;x<w+h;x+=step){ctx.moveTo(x,0);ctx.lineTo(x+h,h);}
+ ctx.stroke();
+ ctx.restore();
+}

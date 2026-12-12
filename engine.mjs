@@ -1,5 +1,10 @@
 import {isHuman,humanPlayers} from './human-players.mjs';
+import {markNativeCapitals} from './native-capitals.mjs';
+import {clearReachedGoal} from './research-goal.mjs';
+import {payOverdueNativePrizes} from './conquest-spoils.mjs';
+import {backdateAttackCosts} from './attack-cost.mjs';
 import {planMinorDiplomacy} from './ai-diplomacy.mjs';
+import {aiPurchaseQuantity} from './ai-iron-economy.mjs';
 import {tileLabel} from './location-label.mjs';
 import {restoreTribalBattleRules} from './regiment-stats.mjs';
 import {orderMinorJoin,issueMinorJoins,validMinorJoins} from './minor-join-offers.mjs';
@@ -52,6 +57,7 @@ import {answerIncomingPeace} from './incoming-peace.mjs';
 import {NATIONS,GOODS,TECHS,RECIPES,WORKERS,CONSTRUCTION,DEVELOPMENT_COST,ARMY,SHIPS,CIVILIANS,TRAINING,unitAvailable,has,maxDevelopment,researchSlots,availableTech} from './rules.mjs';
 import {migrateHistoricalRivers,worldIndex,nearby,coast,neighbourIds,visible,prospected} from './world.mjs';
 import {emptyGoods,transport,labour,productionBudget,deliver,feed,population} from './economy.mjs';
+import {foodOutlook,foodWarningText} from './food-outlook.mjs';
 import {productionPlan} from './production-plan.mjs';
 import {planEconomy} from './ai.mjs';
 import {fundingStep,projectGain} from './research.mjs';
@@ -60,6 +66,7 @@ import {revealInterior} from './overseas.mjs';
 import {createHistoricalGameplayMap} from './map-new-game.mjs';
 import {orderFleet,resolveFleets,prepareFleets} from './navy.mjs';
 import {orderArmy,resolveArmies} from './army.mjs';
+import {recordIncomeHistory,validIncomeHistory} from './ai-temperament.mjs';
 export {transport,labour,productionBudget,population};
 export const SCHEMA=3;
 const orders=()=>({production:Object.fromEntries(Object.keys(RECIPES).map(k=>[k,0])),transport:emptyGoods()});
@@ -78,6 +85,7 @@ function enlist(n,cost){
  for(const [type,count] of types){const eligible=n.workers.filter(w=>w.type===type&&!selected.includes(w));requireRule(eligible.length>=count,'Not enough '+type+' workers');selected.push(...eligible.slice(0,count));}
  const value=selected.reduce((sum,w)=>sum+(w.fit?WORKERS[w.type].labour:0),0);
  requireRule(productionBudget(n).remaining>=value,'Free the worker from production first');pay(n,cost.goods,cost.cash);n.workers=n.workers.filter(w=>!selected.includes(w));
+ return selected;
 }
 export function createGame({player='england',humanPlayers:humans=null,seed=1500,preferenceSeed=Math.floor(Date.now()/1000)>>>0,simpleFood=false,civilianIdling=false,creditDifficulty=2,resourceDifficulty=2,cashDifficulty=2,agricultureDifficulty=2,technologyDifficulty=2,transportModel='legacy'}={}){
  requireRule(['legacy','ports'].includes(transportModel),'Invalid transport model');
@@ -120,7 +128,7 @@ export function createGame({player='england',humanPlayers:humans=null,seed=1500,
 
  // Original557af0 marks the selected minor capital as a port before development.
  for(const m of Object.values(s.minors)){const home=ix.get(m.capital);home.port=true;recordPortExit(s,home,{initial:true});m.transportRoots=[m.capital];m.transportAssignments=initialTransportAssignments(m.capital);}
- developMinorStarts(s);
+ developMinorStarts(s);markNativeCapitals(s);
  s.reports=[{nation:player,kind:'notice',text:'Rebuild development scenario. Starting cash, warehouse stocks, workforce and technology grants match the original normal setup. Capital-area development follows the original rule. Great-power starting forces use the original normal grant. Minor garrisons use the original middle military-strength setting. Overseas campaigning is not yet release-ready.'}];
  return s;
 }
@@ -181,7 +189,9 @@ export function command(state,id,action){
   // Standing orders can outlive their supplies. Releasing commitments must
   // remain possible even when this or another workshop is still overallocated.
   if(action.quantity>previous){
-   const recipe=RECIPES[action.recipe],b=productionBudget(n);
+   // Paddy, 12 December 2026: "I've taken off all my cast iron and I'm trying to add one
+   // back right now and its not letting me" (1 iron in store, 2 arriving).
+   const recipe=RECIPES[action.recipe],b=productionBudget(n,{incoming:transport(s,id).incoming});
    requireRule(!recipe.tech||has(n,recipe.tech),'Research required for '+action.recipe);
    requireRule(b.remaining>=0,'Not enough available labour');
    // Other standing workshops may lack unrelated inputs. Only this recipe's
@@ -206,11 +216,21 @@ export function command(state,id,action){
   enlist(n,TRAINING[rank]);s.construction.push({owner:id,kind:'worker',type:action.worker,consumptionCost:{...TRAINING[rank].goods}});
  }else if(action.type==='recruitUnit'){
   const kind=action.kind,key=action.unit;requireRule(['civilian','army','ship'].includes(kind),'Unknown unit category');
+  let refund;
   if(kind==='civilian'){
    requireRule(CIVILIANS[key],'Unknown civilian');requireRule(key!=='merchant'||has(n,'22'),'Merchant Companies required');requireRule(key!=='railBuilder'||has(n,'65'),'Early Steam Engine required');
-   pay(n,CIVILIANS[key].goods,CIVILIANS[key].cash);
-  }else{requireRule(unitAvailable(n,key,kind),'Unit is unavailable or obsolete');enlist(n,(kind==='army'?ARMY:SHIPS)[key].cost);}
-  s.construction.push({owner:id,kind,type:key,consumptionCost:{...(kind==='civilian'?CIVILIANS[key].goods:(kind==='army'?ARMY:SHIPS)[key].cost.goods)}});
+   pay(n,CIVILIANS[key].goods,CIVILIANS[key].cash);refund={cash:CIVILIANS[key].cash??0,workers:[]};
+  }else{requireRule(unitAvailable(n,key,kind),'Unit is unavailable or obsolete');const cost=(kind==='army'?ARMY:SHIPS)[key].cost;refund={cash:cost.cash??0,workers:enlist(n,cost)};}
+  s.construction.push({owner:id,kind,type:key,consumptionCost:{...(kind==='civilian'?CIVILIANS[key].goods:(kind==='army'?ARMY:SHIPS)[key].cost.goods)},refund});
+ }else if(action.type==='cancelRecruit'){
+  // Paddy, 12 December 2026: up and down buttons "so we can easily select how many
+  // we want and reverse our desicion". A unit recruited this turn can be returned:
+  // its goods, cash and worker come back exactly as they were paid.
+  const index=s.construction.findLastIndex(c=>c.owner===id&&c.kind===action.kind&&c.type===action.unit&&c.refund);
+  requireRule(index>=0,'Nothing of that kind was recruited this turn');
+  const [build]=s.construction.splice(index,1);
+  for(const [g,q] of Object.entries(build.consumptionCost??{}))n.stock[g]+=q;
+  n.cash+=build.refund.cash??0;n.workers.push(...(build.refund.workers??[]));
  }else if(action.type==='researchStart'){
   const t=TECHS[action.tech];requireRule(t&&!t.discovery,'Select a research technology');
   requireRule(availableTech(n).some(t=>t.id===action.tech),'Prerequisites are not met');
@@ -227,6 +247,7 @@ export function command(state,id,action){
  }else if(action.type==='civilian'){
   const u=s.civilians.find(c=>c.id===action.unit&&c.owner===id);requireRule(u,'Civilian not found');
   requireRule(!u.order,'Civilian is already occupied');const ix=worldIndex(s),t=ix.get(action.tile??u.tile);
+  const before={cash:n.cash,stock:{...n.stock}},origin=u.tile;
   requireRule(t,'Choose a terrain tile');requireRule(visible(s,id,t),'Reveal this terrain before deploying a civilian');
   const job=action.job;
   if(['move','prospect','spy'].includes(job))requireRule(canDeployCivilian(s,id,u,t),'This civilian cannot enter this country');
@@ -273,9 +294,19 @@ export function command(state,id,action){
    // Native construction type21: five lumber and five cast iron.
    pay(n,CONSTRUCTION[21].goods);u.order={job,tile:t.id,remaining:2};
   }else throw Error('Unknown civilian order');
+  // Record what the order cost and where the civilian stood, so a change of mind
+  // the same turn gives both back (Paddy's game, 11 December 2026).
+  const goods=Object.fromEntries(Object.keys(before.stock).map(g=>[g,before.stock[g]-n.stock[g]]).filter(([,q])=>q>0));
+  u.order.issued=s.turn;u.order.origin=origin;u.order.paid={goods,cash:before.cash-n.cash};
  }else if(action.type==='cancelCivilian'){
   const u=s.civilians.find(c=>c.id===action.unit&&c.owner===id);requireRule(u?.order,'No civilian order to cancel');
   if(['move','explore'].includes(u.order.job)&&u.order.from&&s.tiles.some(t=>t.id===u.order.from))u.tile=u.order.from;
+  // Cancelled before the turn ends: the work never started, so its materials and
+  // cash return and the civilian goes back. Work under way from earlier turns is spent.
+  if(u.order.issued===s.turn){
+   for(const [g,q] of Object.entries(u.order.paid?.goods??{}))n.stock[g]+=q;n.cash+=u.order.paid?.cash??0;
+   if(u.order.origin&&s.tiles.some(t=>t.id===u.order.origin))u.tile=u.order.origin;
+  }
   u.order=null;
  }else throw Error('Unknown command');
  return s;
@@ -317,7 +348,7 @@ function advanceResearch(s,n,report){
   const advanced=researchProgress({progress:p.progress??0,gain:projectGain(s,n,p,spend),roll:Math.floor(rng(s)*32768)});
   p.progress=advanced.progress;
   if(advanced.complete){
-   n.known.push(p.tech);n.projects=n.projects.filter(x=>x!==p);
+   n.known.push(p.tech);n.projects=n.projects.filter(x=>x!==p);clearReachedGoal(n);
    report.push({kind:'research',tech:p.tech,funded:spend,plannedFunding:p.funding,investment:p.investment,completed:true,text:TECHS[p.tech].name+' completed ($'+spend+' funded this turn)'});
   }else report.push({kind:'research',tech:p.tech,funded:spend,plannedFunding:p.funding,investment:p.investment,completed:false,text:TECHS[p.tech].name+': $'+spend+' funded'+(spend<p.funding?' of $'+p.funding+' planned':'')});
  }
@@ -325,9 +356,7 @@ function advanceResearch(s,n,report){
 
 export function advanceMarket(s){
  for(let offer=nextOffer(s,s.market);offer&&!isHuman(s,offer.buyer);offer=nextOffer(s,s.market)){
-  if(offer.riches||s.minors?.[offer.buyer]){acceptOffer(s,s.market,offer.buyer,offer.maximum);continue;}
-  const n=s.nations[offer.buyer],desired=['lumber','castIron','fabric'].includes(offer.good)?10:6;
-  acceptOffer(s,s.market,offer.buyer,Math.min(offer.maximum,Math.max(0,desired-n.stock[offer.good]-(s.market.inTransit??[]).filter(c=>c.buyer===offer.buyer&&c.good===offer.good).reduce((q,c)=>q+c.quantity,0))));
+  acceptOffer(s,s.market,offer.buyer,aiPurchaseQuantity(s,offer.buyer,offer));
  }
 }
 export function beginTurn(state,{beforeMarket=false}={}){
@@ -399,8 +428,11 @@ export function finishTurnEconomy(state){
   // Reserve standing-order inputs before any forced sale can liquidate stock.
   settleCampaignFinance(s,id);
   if(!n.alive)continue;
-  if(n.autoProduction===true){const plan=productionPlan(n);for(const [key,q] of Object.entries(plan.orders))n.orders.production[key]=Math.max(n.orders.production[key]??0,q);}
-  for(const [key,q] of Object.entries(n.orders.production)){
+  // Spare labour is put to work here, at the end of the turn, for this turn only:
+  // the automatic picks never become standing orders, so next turn the labour is
+  // free again for recruitment or the player's own orders.
+  const produce=n.autoProduction===true?productionPlan(n).orders:n.orders.production;
+  for(const [key,q] of Object.entries(produce)){
    const r=RECIPES[key];let made=0;
    if(!r.tech||has(n,r.tech))for(let i=0;i<q;i++){
     if(available<2||Object.entries(r.input).some(([g,v])=>n.stock[g]<v))break;
@@ -420,7 +452,7 @@ export function finishTurnEconomy(state){
   }
   completeCivilians(s,id,report);feed(s,id,report,consumed);
   if(consumptionComplete)n.lastConsumption=consumed;else delete n.lastConsumption;
-  n.lastIncome={...emptyIncome(),...n.income};
+  n.lastIncome={...emptyIncome(),...n.income};recordIncomeHistory(n);
   s.reports.push(...report.map(r=>({...r,nation:id})));
  }
  resolveSpies(s,()=>Math.floor(rng(s)*100));
@@ -429,6 +461,8 @@ export function finishTurnEconomy(state){
  advanceWarSupport(s);
  renewGrants(s);
  s.construction=[];s.turn++;s.year+=s.year<1700?2:1;
+ // Warn players in the news while there is still a turn to act (owner, 11 December 2026).
+ for(const id of Object.keys(s.nations))if(s.nations[id].alive&&isHuman(s,id)){const text=foodWarningText(foodOutlook(s,id,{turns:2}));if(text)s.reports.push({nation:id,kind:'foodWarning',text});}
  return s;
 }
 
@@ -439,7 +473,7 @@ export function loadGame(text){requireRule(typeof text==='string'&&text.length<8
  // Do not invent missing AI planning history or replace existing human arrays.
  if(s.nations[s.player]?.interiorPlanning===undefined)s.nations[s.player].interiorPlanning=initialInteriorPlanning();
  migrateHistoricalRivers(s);initializeTradeRelations(s);repairMinorCapitalLosses(s);
- restoreTribalBattleRules(s);
+ restoreTribalBattleRules(s);markNativeCapitals(s);payOverdueNativePrizes(s);backdateAttackCosts(s);for(const n of Object.values(s.nations))clearReachedGoal(n);
  // Loading must preserve charted knowledge. Observation occurs only when the
  // turn resolves, including for older saves with previously uncharted positions.
  return s;}
@@ -476,6 +510,7 @@ export function validateGame(s){
   if(n.materialDebt!==undefined)requireRule(n.materialDebt&&typeof n.materialDebt==='object'&&!Array.isArray(n.materialDebt)&&Object.entries(n.materialDebt).every(([g,q])=>GOODS.includes(g)&&integer(q,0,32767)),'Invalid material debt');
  }
  for(const c of s.construction??[])if(c.consumptionCost!==undefined)requireRule(consumptionMap(c.consumptionCost),'Invalid recruitment consumption');
+ for(const c of s.construction??[])if(c.refund!==undefined)requireRule(c.refund&&integer(c.refund.cash,0,1e9)&&Array.isArray(c.refund.workers)&&c.refund.workers.length<=4&&c.refund.workers.every(w=>w&&typeof w==='object'&&WORKERS[w.type]),'Invalid recruitment refund');
  if(s.peaceOffers!==undefined){
   requireRule(Array.isArray(s.peaceOffers)&&s.peaceOffers.length<=132,'Invalid peace offers');
   const seen=new Set();for(const o of s.peaceOffers){const key=o?.nation+':'+o?.target;requireRule(o&&s.nations[o.nation]&&o.nation!==o.target&&typeof o.target==='string'&&(s.nations[o.target]?true:s.provinces.some(p=>p.old&&p.owner===o.target))&&!seen.has(key),'Invalid peace offer');seen.add(key);}
@@ -529,6 +564,7 @@ export function validateGame(s){
   if(n.finance)requireRule(integer(n.finance.credit,0,100000000)&&integer(n.finance.rate,0,100)&&integer(n.finance.stage,0,127)&&integer(n.finance.interest,0,100000000),'Invalid finance');
   for(const g of GOODS)requireRule(integer(n.stock[g],0,10000000),'Invalid stock');
   for(const ledger of [n.income,n.lastIncome])if(ledger!==undefined)requireRule(ledger&&['sales','riches','overseasProfits'].every(k=>integer(ledger[k],-100000000,100000000)),'Invalid income ledger');
+  requireRule(validIncomeHistory(n.incomeHistory),'Invalid income history');
   for(const w of n.workers)requireRule(WORKERS[w.type]&&typeof w.fit==='boolean','Invalid worker');
   requireRule(n.known.every(id=>TECHS[id])&&new Set(n.known).size===n.known.length,'Invalid technology');
   requireRule(n.projects.length<=researchSlots(n)&&new Set(n.projects.map(p=>p.tech)).size===n.projects.length,'Invalid research slots');

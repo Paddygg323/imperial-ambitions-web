@@ -2,14 +2,24 @@ import seaWords from './data/sea-name-words.mjs';
 import {portExit} from './river-routes.mjs';
 
 // Presentation only: never relocate a ship or change its mission in the simulation.
-export function fleetDisplayLocation(ship){return ship.order?.job==='sail'?ship.order.destination:ship.location;}
+// A beachhead order shows the ships off the target coast at once, so the order is visible on the map.
+export function fleetDisplayLocation(ship){return ship.order?.job==='sail'?ship.order.destination:ship.order?.job==='beachhead'&&ship.order.province&&ship.location.startsWith('sea')?'beachhead:'+ship.order.province+':'+ship.location:ship.location;}
 export function fleetAnchor(state, location, owner=state.player){
  const index=new Map(state.tiles.map(t=>[t.id,t]));
  if(location==='home'||location.startsWith('port:')){
   const port=index.get(location==='home'?state.nations[owner].capital:location.slice(5));
   return port?portExit(state,port,{index})?.id??null:null;
  }
+ if(location.startsWith('beachhead:')){const [,province,zone]=location.split(':');return beachheadAnchor(state,province,zone)??state.seas?.zones.find(z=>z.id===zone)?.center??null;}
  return state.seas?.zones.find(z=>z.id===location)?.center??null;
+}
+// The sea cell of the fleet's zone nearest the target province's coast.
+export function beachheadAnchor(state,province,zone){
+ const coast=state.tiles.filter(t=>t.province===province&&state.seas?.zones.find(z=>z.id===zone)?.coast?.includes(t.id));if(!coast.length)return null;
+ const cells=Object.entries(state.seas?.cellZones??{}),width=1+Math.max(...state.tiles.map(t=>t.x),...cells.map(([id])=>Number(id.split(',')[0])));
+ // The world wraps east to west, so measure the shorter way round.
+ let best=null,distance=Infinity;for(const [id,z] of cells){if(z!==zone)continue;const [x,y]=id.split(',').map(Number);for(const t of coast){const dx=Math.abs(x-t.x),d=Math.hypot(Math.min(dx,width-dx),y-t.y);if(d<distance){distance=d;best=id;}}}
+ return best;
 }
 export function seaName(state,zone){
  if(zone.name)return zone.name;
@@ -45,5 +55,30 @@ export function drawCivilianWork(ctx,type,x,y,phase,scale){
  }else if(type==='builder'){
   ctx.fillStyle='#8c8062';ctx.fillRect(9,-1,18,6);ctx.save();ctx.translate(11,-18);ctx.rotate(-.7+s*.8);ctx.strokeStyle='#785031';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(14,0);ctx.stroke();ctx.fillStyle='#555c57';ctx.fillRect(11,-5,6,10);ctx.restore();
  }
+ ctx.restore();
+}
+// Paddy, 11 and 12 December 2026: "ports need a better design" ... "the shore is a
+// line that cuts through the dock" ... "Now the dock is fully in the sea I think it
+// looks pretty good". The painted harbour (assets/harbour.png) stands wholly in the
+// sea beyond the shoreline, towards the hex ships anchor in, so the coast never
+// crosses it and it never covers a town or resource.
+// Far out, where the jetty would be a speck, a small anchor badge marks the port.
+export const HARBOUR_ART='./assets/harbour.png';
+export function drawPort(ctx,x,y,scale,angle,image,reach=scale){
+ ctx.save();ctx.translate(x,y);
+ if(scale<30||!image?.complete||!image.naturalWidth){
+  const r=Math.max(4,scale*.2),bx=Math.cos(angle)*scale*.32,by=Math.sin(angle)*scale*.32;
+  ctx.translate(bx,by);ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fillStyle='#efe3c4';ctx.fill();ctx.lineWidth=1;ctx.strokeStyle='#6b5530';ctx.stroke();
+  ctx.strokeStyle='#2f3e48';ctx.lineWidth=Math.max(1,r*.18);ctx.lineCap='round';ctx.beginPath();
+  ctx.moveTo(0,-r*.55);ctx.lineTo(0,r*.55);ctx.moveTo(-r*.35,-r*.25);ctx.lineTo(r*.35,-r*.25);ctx.moveTo(-r*.5,r*.15);ctx.quadraticCurveTo(0,r*.85,r*.5,r*.15);ctx.stroke();
+  ctx.restore();return;
+ }
+ // The painted harbour (stone quay, crane, warehouse, jetty) stays upright: it is
+ // only mirrored so its jetty faces the sea, and stands wholly in the water just
+ // beyond the shoreline, which lies halfway to the anchorage.
+ const width=scale*.78,height=width*image.naturalHeight/image.naturalWidth,dx=Math.cos(angle),dy=Math.sin(angle);
+ const out=reach*.5+Math.abs(dx)*width*.42+Math.abs(dy)*height*.42;
+ ctx.translate(dx*out,dy*out);if(dx>0.15)ctx.scale(-1,1);
+ ctx.drawImage(image,-width/2,-height/2,width,height);
  ctx.restore();
 }

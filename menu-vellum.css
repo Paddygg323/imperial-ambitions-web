@@ -1,0 +1,37 @@
+/* Paddy, 11 December 2026: "The beige menu when menus are minimised looks nice -
+   the green menu when menus are maximised looks horrible". The full interface uses
+   the same vellum, ink and brass as the minimised order bar. Visual only. */
+#app>header,#commandCabinet,.cabinet-tools,#cabinetPortrait h2,#navigation{background:var(--craft-vellum);background-size:640px;color:var(--craft-ink);border-color:#a38a56;box-shadow:none}
+#app>header{border-bottom:1px solid #a38a56}
+#app>header :is(h1,span,strong,#commandTitle),#commandCabinet :is(h2,h3,p,span,small,label,#unitQueue){color:var(--craft-ink)}
+#app>header .eyebrow{color:var(--craft-muted)}
+#commandCabinet{border-left:1px solid #a38a56;border-top:1px solid #a38a56;scrollbar-color:#a38a56 #efe3c8}
+#navigation{border-top:2px solid #a38a56;padding-inline:6px}
+#navigation:before,#navigation:after{display:none}
+#navigation button,#unitOrders button,.cabinet-tools button,#app>header #menu,#cabinetPortrait h2{background:#f1e2bb;color:var(--craft-ink);border:1px solid #9b8151;box-shadow:inset 0 1px #fff5dc}
+#navigation button:hover,#unitOrders button:hover:not(:disabled),.cabinet-tools button:hover,#app>header #menu:hover{background:#f8ecc9;border-color:#7d6638}
+#navigation #endTurn{background:#d5b46f;color:#2f291e;border-color:#8f7239}
+#commandCabinet .unit-queue{background:transparent;color:var(--craft-ink);border-color:#a38a56}
+#app #navigation button .royal-icon,#app #unitOrders button:not(:disabled) .royal-icon,#app .cabinet-tools button .royal-icon{color:#5b4a2c}
+/* Disabled controls stay opaque: at partial opacity the navy beneath turned them grey-blue. */
+#commandCabinet #unitOrders button:disabled{opacity:1;filter:none;background:#e9dfc4;color:#8a7d62;border-color:#c2b08a;box-shadow:none}
+#commandCabinet #unitOrders button:disabled .royal-icon{color:#a8987a}
+/* "Theres still a green overlay that looks out of place": the order receipt
+   (View / Undo / ×) joins the vellum, and in the stacked cabinet it takes its own
+   row under the selected unit's orders instead of overlapping them. */
+.order-receipt{background:#efe3c4;color:var(--craft-ink);border-top:1px solid #a38a56;border-bottom:1px solid #a38a56}
+.order-receipt small{color:var(--craft-muted)}
+#commandCabinet .order-receipt button{background:#f1e2bb;color:var(--craft-ink);border:1px solid #9b8151;box-shadow:inset 0 1px #fff5dc}
+#commandCabinet .order-receipt button:last-child{background:transparent;border:0;color:var(--craft-ink);box-shadow:none}
+@media(max-width:849px) and (orientation:portrait){#commandCabinet>.order-receipt{grid-row:4;grid-column:1/-1}}
+/* Recruitment counts and the "cannot be recruited" pop-up (Paddy, 12 December 2026). */
+.recruit-card .recruit-count{margin-top:4px}
+dialog#shortfallNotice.shortfall-notice{position:fixed;inset:0;margin:auto;width:min(420px,92vw);height:fit-content;min-height:0;max-height:80dvh;overflow:auto;max-width:min(420px,92vw);padding:14px 18px;background:var(--craft-vellum,#efe3c4);color:var(--craft-ink,#2c2416);border:2px solid #9b8151;box-shadow:0 6px 24px #0007}
+dialog.shortfall-notice::backdrop{background:#0004}
+dialog.shortfall-notice h3{margin:0 0 8px;font:600 17px Georgia}
+dialog.shortfall-notice ul{margin:0 0 12px;padding-left:18px;font:14px/1.4 Georgia}
+dialog.shortfall-notice button{min-height:40px;min-width:88px;background:#f1e2bb;color:var(--craft-ink,#2c2416);border:1px solid #9b8151}
+/* Medals earned by a regiment (game/medal-badge.mjs). */
+.medal-badge{display:inline-flex;gap:3px;align-items:center;vertical-align:middle;margin-inline-start:6px}
+.medal-pip{width:12px;height:12px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff1b8,#d9a93a 55%,#8a5f14);box-shadow:0 0 0 1px #5b3d0c,0 1px 1px rgba(0,0,0,.35)}
+.battle-roster .medal-badge{display:flex;justify-content:center;margin:2px 0 0}

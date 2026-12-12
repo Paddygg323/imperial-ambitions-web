@@ -8,9 +8,10 @@ export function newsPriority(r){
  if(r.kind==='outcome'||r.kind==='elimination')return 0;
  if(r.kind==='research')return r.completed?1:2;
  if(r.kind==='diplomacy')return 1;
- if(['event','randomEvent','random-event','strategicWarning'].includes(r.kind))return 0;
+ if(['event','randomEvent','random-event','strategicWarning','foodWarning'].includes(r.kind))return 0;
  if(r.kind==='battle'||r.kind==='spy')return 0;
  // Unit activity and economic accounting belong in the log, not world news.
+ if(r.kind==='food'&&(r.starved||r.wrongFood?.grain||r.wrongFood?.protein))return 0;
  if(['army','civilian','construction','production','food','finance','trade','tradeDelivery','deliveries','overseasProfit'].includes(r.kind))return 2;
  if(r.kind==='navy')return /sunk|lost|blockad|attack|intercept/i.test(r.text??'')?0:2;
  return 2;

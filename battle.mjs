@@ -190,10 +190,13 @@ function reservedFire(b,moverId,lastChance=false){
  // Manual p.61: unused shots can fire during the opponent's movement;
  // otherwise remaining shots are offered at the end of that opponent's turn.
  // Target choice is rebuild AI policy, not claimed original AI parity.
+ // Owner, 10 December 2026: reserved shots fire as soon as the enemy is in range
+ // to damage any allied troop, not only the shooter, and before its attack lands.
+ const threatens=t=>b.units.some(a=>a.side!==b.activeSide&&a.state===0&&a.tile!==null&&tacticalDistance(t.tile,a.tile,b.width,b.height)<=(t.moveLeft??0)+Math.max(1,regimentRange(t)));
  const shooters=b.units.filter(u=>u.side!==b.activeSide&&u.state===0&&u.tile!==null&&u.fireReady).map(u=>u.id);
  for(const id of shooters){
   const shooter=b.units.find(u=>u.id===id);
-  const targets=b.units.filter(t=>t.side===b.activeSide&&canShoot(b,shooter,t)&&(lastChance||t.id===moverId&&canAttackThisTurn(t)&&tacticalDistance(t.tile,shooter.tile,b.width,b.height)<=(t.moveLeft??0)+Math.max(1,regimentRange(t))));
+  const targets=b.units.filter(t=>t.side===b.activeSide&&canShoot(b,shooter,t)&&(lastChance||t.id===moverId&&canAttackThisTurn(t)&&threatens(t)));
   targets.sort((a,c)=>a.hp-c.hp||a.id.localeCompare(c.id));
   if(targets.length){b=attackRegiment(b,id,targets[0].id);b.log.push({kind:'opportunity',unit:id,target:targets[0].id});checkOutcome(b);if(b.phase==='finished')break;}
  }
@@ -249,6 +252,9 @@ function combatCommand(b,side,action){
  }
  if(action.type==='attack'){
   requireBattle(canAttackThisTurn(u),'Regiment cannot attack this turn: it has fired or its heavy artillery has moved');
+  // Reserved fire meets the attacker before its attack lands; a routed or destroyed attacker does not attack.
+  b=reservedFire(b,u.id);if(b.phase==='finished')return b;
+  {const attacker=b.units.find(x=>x.id===u.id);if(attacker.state!==0||attacker.tile===null){attacker.done=true;return b;}}
   b=attackRegiment(b,u.id,action.target);
   const a=b.units.find(x=>x.id===u.id);
   // Native FireAndCycle has a post-fire movement exception for light cavalry
