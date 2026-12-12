@@ -2,12 +2,13 @@ import {labour} from './economy.mjs';
 import {strategicRegimentRating,strategicNavyRating} from './strategic-strength.mjs';
 import {TECHS} from './rules.mjs';
 import {nationEmblem} from './heraldry.mjs';
+import {exportStanding} from './export-history.mjs';
 // Presentation only. Never feed these normalised bars back into AI decisions.
 export const RANKING_METRICS=[
  ['army','Army strength','Regiments currently in service.'],
  ['navy','Navy strength','Warships currently in service.'],
  ['merchant','Merchant marine','Cargo capacity of the national fleet.'],
- ['exports','World exports','Sales receipts from the last completed market.'],
+ ['exports','World exports','Sales receipts: the last 10 turns and all time, weighted equally.'],
  ['industry','Industry','Recent manufactured output.'],
  ['labour','Labour','Labour supplied by fit workers.'],
  ['profits','Overseas profits','Overseas investment receipts last turn.'],
@@ -20,6 +21,9 @@ export function rankingValues(s,id){const n=s.nations[id],ships=s.ships.filter(u
 };}
 export function powerRankings(s){
  const countries=Object.values(s.nations).filter(n=>n.alive),values=Object.fromEntries(countries.map(n=>[n.id,rankingValues(s,n.id)]));
+ // World exports: half the last ten turns' sales, half all-time sales, each against its leader.
+ const standing=Object.fromEntries(countries.map(n=>[n.id,exportStanding(n)])),top=k=>Math.max(1,...Object.values(standing).map(v=>v[k]));
+ for(const n of countries)values[n.id].exports=.5*standing[n.id].recent/top('recent')+.5*standing[n.id].allTime/top('allTime');
  return '<section class="power-rankings"><h3>The Great Powers</h3><p>Compare the length of each nation’s bar within a category. Military estimates are shown without numerical scores.</p><div class="ranking-grid">'+RANKING_METRICS.map(([key,label,description])=>{
   const sorted=[...countries].sort((a,b)=>values[b.id][key]-values[a.id][key]),max=Math.max(1,...sorted.map(n=>values[n.id][key]));
   return `<section class="ranking-chart"><h4>${label}</h4><p>${description}</p>${sorted.map(n=>{

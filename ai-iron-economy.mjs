@@ -53,7 +53,7 @@ export function constructionTargets(s,id,incoming=transport(s,id).incoming,polic
  const currentEngineers=s.civilians.filter(c=>c.owner===id&&c.type==='engineer').length;
  const engineers=Math.max(currentEngineers,Math.floor(total/3));
  return {
-  builders:typeof policy.builders==='number'&&policy.builders>0?policy.builders:Math.max(0,total-engineers),
+  builders:typeof policy.builders==='number'&&policy.builders>0?policy.builders:Math.max(policy.minBuilders??0,total-engineers),
   engineers:typeof policy.engineers==='number'&&policy.engineers>0?policy.engineers:engineers,
  };
 }

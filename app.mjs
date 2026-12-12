@@ -39,6 +39,7 @@ import {townUpgrade} from './town-upgrade.mjs';
 import {transportLink} from './transport-links.mjs';
 import {beachheadTarget} from './beachhead.mjs';
 import {recruitShortfall,WORKER_RANKS} from './recruit-shortfall.mjs';
+import {minorShades} from './minor-shades.mjs';
 import {spendableCash} from './finance.mjs';
 import {fortConstruction} from './fort-construction.mjs';
 import {canDeployCivilian} from './civilian-access.mjs';
@@ -70,7 +71,7 @@ let turnRecorder=null;try{turnRecorder=localStorage.getItem('imperial-ambitions-
 // Owner, 11 December 2026: the original generates a new New World for every game (the
 // Old World stays historical). Solo campaigns had always used seed 1500.
 const newMapSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
-let state=createGame({transportModel:'ports',seed:newMapSeed()}),selected=null,civilian=null,fleetSelection=[],armySelection=[],currentPanel=null,industryTab='production',researchView='available',researchCategory='Show all',researchQuery='',researchLeaf='catalogue',messageTimer;
+let state=createGame({transportModel:'ports',seed:newMapSeed()}),selected=null,civilian=null,fleetSelection=[],armySelection=[],currentPanel=null,industryTab='production',researchView='all',researchCategory='Show all',researchQuery='',researchLeaf='catalogue',messageTimer;
 const storage=campaignStorage(localStorage,window.AndroidGame),storedCampaign=readStoredCampaign(storage,SAVE,loadGame);
 if(storedCampaign.state)state=storedCampaign.state;
 let multiplayer=null,soloState=null,mainMenu=null,campaignEntered=false,soloAvailable=!!storedCampaign.state;
@@ -83,6 +84,9 @@ function recruitedThisTurn(kind,unit){const mine=state.construction.filter(c=>c.
 function recruitControl(kind,unit){const {count,returnable}=recruitedThisTurn(kind,unit);return `<div class="numbers recruit-count">${button('−','recruitCount',{kind,unit,value:count-1},!returnable)}<b>${count}</b>${button('+','recruitCount',{kind,unit,value:count+1})}</div>`;}
 // Paddy, 12 December 2026: "The + - on recruitment should apply to workers too".
 function workerCost(type){const t=TRAINING[WORKER_RANKS.indexOf(type)];return '<small>'+(type==='peasant'?'Recruit':'Train')+' · '+[t.cash?'$'+t.cash:'',...Object.entries(t.goods).map(([g,q])=>q+' '+nameOf(g)),...Object.entries(t.workers).map(([w,q])=>q+' '+nameOf(w))].filter(Boolean).join(', ')+'</small>';}
+// Paddy, 12 December 2026: "When nations offer you diplomacy decisions or trade decisions
+// the egde of the offer box should be the colour of the nation making the offer".
+function offerFrame(id){const c=state.nations[id]?.color??minorShades(state).get(id)??(state.minors?.[id]?'#8a6a3f':'#a18d61');return '--offer-colour:'+c;}
 function showShortfall(title,lines){
  let d=$('shortfallNotice');
  if(!d){d=document.createElement('dialog');d.id='shortfallNotice';d.className='shortfall-notice';document.body.append(d);d.addEventListener('click',e=>{if(e.target===d||e.target.closest('[data-close]'))d.close();});}
@@ -378,14 +382,14 @@ function renderPanel(){
   if(state.pendingDiplomacy)html+='<p>Answer these diplomatic decisions before continuing the turn.</p>';
   if(diplomacyAnswered())html+=button('Continue turn','resolve');
   const call=state.pendingWarCalls?.[0];
-  if(call?.recipient===state.player)html+=`<div class="card"><h3>${esc(nameOf(call.ally))} requests military support</h3><p>${call.defensive?'Your ally is defending against':'Your ally has attacked'} ${esc(nameOf(call.enemy))}. Accepting commits you to war against ${esc(nameOf(call.enemy))}.</p><p>Refusing breaks your alliance.${call.defensive?' Breaking this defensive obligation also harms your diplomatic reputation.':' There is no additional reputation penalty for declining this offensive invitation.'}</p>${button('Join the war','respondWarCall',{accept:true})}${button('Refuse and end alliance','respondWarCall',{accept:false})}</div>`;
+  if(call?.recipient===state.player)html+=`<div class="card nation-offer" style="${offerFrame(call.ally)}"><h3>${esc(nameOf(call.ally))} requests military support</h3><p>${call.defensive?'Your ally is defending against':'Your ally has attacked'} ${esc(nameOf(call.enemy))}. Accepting commits you to war against ${esc(nameOf(call.enemy))}.</p><p>Refusing breaks your alliance.${call.defensive?' Breaking this defensive obligation also harms your diplomatic reputation.':' There is no additional reputation penalty for declining this offensive invitation.'}</p>${button('Join the war','respondWarCall',{accept:true})}${button('Refuse and end alliance','respondWarCall',{accept:false})}</div>`;
   for(const offer of state.incomingAlliances??[]){
    const wars=state.nations[offer.proposer]?.alive?allianceAcceptancePlan(state,state.player,offer.proposer).declarations:[];
-   html+=`<div class="card"><h3>Alliance offer from ${esc(nameOf(offer.proposer))}</h3><p>An alliance commits both countries to requests for military support.</p>${wars.length?`<p>Accepting also commits you to war against ${wars.map(o=>esc(nameOf(o.target))).join(', ')}.</p>`:'<p>No additional wars to join at present.</p>'}${button('Accept alliance','respondAlliance',{proposer:offer.proposer,accept:true})}${button('Reject alliance','respondAlliance',{proposer:offer.proposer,accept:false})}</div>`;
+   html+=`<div class="card nation-offer" style="${offerFrame(offer.proposer)}"><h3>Alliance offer from ${esc(nameOf(offer.proposer))}</h3><p>An alliance commits both countries to requests for military support.</p>${wars.length?`<p>Accepting also commits you to war against ${wars.map(o=>esc(nameOf(o.target))).join(', ')}.</p>`:'<p>No additional wars to join at present.</p>'}${button('Accept alliance','respondAlliance',{proposer:offer.proposer,accept:true})}${button('Reject alliance','respondAlliance',{proposer:offer.proposer,accept:false})}</div>`;
   }
   for(const offer of state.incomingPeace??[]){
    const allies=(state.alliances??[]).filter(pair=>pair.includes(state.player)).map(pair=>pair.find(id=>id!==state.player)).filter(id=>state.nations[id]?.alive&&atWar(state,id,offer.proposer));
-   html+=`<div class="card"><h3>Peace offer from ${esc(nameOf(offer.proposer))}</h3><p>Accepting ends this war and restores normal trade. Territory stays with its current owner.</p>${allies.length?`<p>Accepting also breaks your alliance with ${allies.map(id=>esc(nameOf(id))).join(', ')}.</p>`:''}${button('Accept peace','respondPeace',{proposer:offer.proposer,accept:true})}${button('Reject peace','respondPeace',{proposer:offer.proposer,accept:false})}</div>`;
+   html+=`<div class="card nation-offer" style="${offerFrame(offer.proposer)}"><h3>Peace offer from ${esc(nameOf(offer.proposer))}</h3><p>Accepting ends this war and restores normal trade. Territory stays with its current owner.</p>${allies.length?`<p>Accepting also breaks your alliance with ${allies.map(id=>esc(nameOf(id))).join(', ')}.</p>`:''}${button('Accept peace','respondPeace',{proposer:offer.proposer,accept:true})}${button('Reject peace','respondPeace',{proposer:offer.proposer,accept:false})}</div>`;
   }
   html+=diplomacyScreen(state,{...diplomacyUI,compact:innerWidth<=700||innerHeight<=550,country:diplomacyCountry});
   html+=`<p class="diplomacy-score">Old World control: ${totals.counts[state.player]} / ${totals.required} provinces required to win.</p>`;
@@ -432,7 +436,7 @@ function renderPanel(){
   if(state.market){
    const offer=nextOffer(state,structuredClone(state.market));
    html=`<p><b>${esc(n.name)}’s trade offers</b> · ${state.market.cargo[state.player]} cargo holds remaining.</p>`;
-   if(offer){html+=`<div class="card market-offer"><div class="offer-heading">${goodsPortrait(offer.good)}<div><h3>${nameOf(offer.good)}</h3><p>Offered by ${esc((state.nations[offer.seller]??state.minors[offer.seller]).name)}</p><p><b>$${offer.price}</b> each · ${offer.maximum} available</p></div></div>${offer.riches?'<p>From your purchased land. Uses merchant cargo and converts to cash on arrival.</p>':''}<label>Buy quantity <input id="dealQuantity" type="number" min="0" max="${offer.maximum}" value="${offer.maximum}" inputmode="numeric"></label><div class="actions">${button('Accept','acceptTrade')}${button('Reject','rejectTrade')}${button('No more of this commodity','rejectTrade',{stop:true})}</div></div>`;}
+   if(offer){html+=`<div class="card market-offer nation-offer" style="${offerFrame(offer.seller)}"><div class="offer-heading">${goodsPortrait(offer.good)}<div><h3>${nameOf(offer.good)}</h3><p>Offered by ${esc((state.nations[offer.seller]??state.minors[offer.seller]).name)}</p><p><b>$${offer.price}</b> each · ${offer.maximum} available</p></div></div>${offer.riches?'<p>From your purchased land. Uses merchant cargo and converts to cash on arrival.</p>':''}<label>Buy quantity <input id="dealQuantity" type="number" min="0" max="${offer.maximum}" value="${offer.maximum}" inputmode="numeric"></label><div class="actions">${button('Accept','acceptTrade')}${button('Reject','rejectTrade')}${button('No more of this commodity','rejectTrade',{stop:true})}</div></div>`;}
    else html+='<p>Trading is complete.</p>'+button('Continue turn','finishTurn');
    const profits=state.market.deals.flatMap(d=>d.overseasProfits??[]).filter(p=>p.nation===state.player);
    if(profits.length)html+='<h3>Overseas profits</h3>'+profits.map(p=>`<p>$${p.amount} from ${esc(nameOf(p.seller))}: ${esc(nameOf(p.good))}</p>`).join('');
@@ -594,6 +598,7 @@ document.addEventListener('click',e=>{if(pointerStartedOnMap&&e.detail>0){pointe
  case 'researchLeaf':researchLeaf=a.leaf;renderPanel();document.querySelector('#panel').scrollTop=0;break;
  case 'researchView':researchLeaf='catalogue';researchView=a.view;researchQuery='';researchCategory='Show all';renderPanel();break;
  case 'researchCategory':researchCategory=a.group;renderPanel();break;
+ case 'researchFind':researchLeaf='catalogue';researchView='all';researchCategory='Show all';researchQuery=a.name;renderPanel();break;
  case 'startResearch':researchLeaf='projects';researchProjectsExpanded=true;issue({type:'researchStart',tech:a.tech});break;
  case 'fund':issue({type:'researchFunding',...a});break;
  case 'goal':issue({type:'researchGoal',tech:a.tech});break;

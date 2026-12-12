@@ -1,0 +1,66 @@
+/* Paddy, 12 December 2026: research overhaul. Every technology is listed by subject,
+   each subject with a faint tint of its own, packed two or three to a row. Loaded
+   after the older research styles; selectors are scoped to win over them. */
+#panelBody .subject-gathering{--subject:#4f7a3a;--subject-wash:#4f7a3a17}
+#panelBody .subject-army{--subject:#9a3a2c;--subject-wash:#9a3a2c14}
+#panelBody .subject-finance{--subject:#a8822a;--subject-wash:#c39a3320}
+#panelBody .subject-industry{--subject:#5c6672;--subject-wash:#5c667218}
+#panelBody .subject-navy{--subject:#2d5b82;--subject-wash:#2d5b8217}
+#panelBody .subject-all{--subject:#244758;--subject-wash:transparent}
+
+#panelBody .research-catalogue .research-categories{display:flex;flex-wrap:wrap;gap:4px;border:0;background:none;padding:0;margin:0 0 6px}
+#panelBody .research-catalogue .research-categories button{flex:1 1 0;flex-direction:row;gap:5px;min-height:38px;min-width:max-content;padding:4px 8px;font:13px Georgia;border:1px solid #a68a5b66;border-bottom:3px solid var(--subject);border-radius:3px;background:var(--subject-wash);color:#4d4130}
+#panelBody .research-catalogue .research-categories .royal-icon{width:18px;height:18px}
+#panelBody .research-catalogue .research-categories button[aria-pressed=true]{background:var(--subject);color:#fbf0d2;box-shadow:none}
+#panelBody .research-catalogue .research-tools{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:0 0 2px;border-bottom:1px solid #a68a5b66}
+#panelBody .research-catalogue .research-tools .research-view-switch{border:0;margin:0;gap:10px;flex:none}
+#panelBody .research-catalogue .research-tools .research-view-switch button{min-height:38px;padding:4px 2px;font-size:13px;background:none;border:0}
+#panelBody .research-catalogue .research-tools .research-search{flex:1 1 180px;border:0;margin:0}
+#panelBody .research-catalogue .research-tools .research-search input{min-height:38px;padding:4px 0}
+#panelBody .research-catalogue .research-list-count{padding:6px 0;margin:0;flex-wrap:wrap}
+#panelBody .research-key{display:flex;align-items:center;gap:5px}
+#panelBody .research-key i{display:inline-block;width:10px;height:10px;border:1px solid #6e5a38;border-radius:2px;margin-left:6px}
+#panelBody .research-key .key-ready{background:#f4e6bf}
+#panelBody .research-key .key-locked{background:#cbbd9c;opacity:.7}
+#panelBody .research-key .key-goal{background:#f4e6bf;box-shadow:inset 0 0 0 2px #c4952f}
+
+#panelBody .research-catalogue .research-register{max-height:calc(100dvh - 300px);min-height:320px;padding-right:6px}
+#panelBody .research-subject{margin:0 0 10px}
+#panelBody .research-subject h4{display:flex;align-items:center;gap:6px;margin:0 0 5px;padding:4px 8px;font:bold 14px Georgia;color:#3b3021;background:linear-gradient(90deg,var(--subject-wash),transparent 85%);border-left:4px solid var(--subject)}
+#panelBody .research-subject h4 .royal-icon{width:18px;height:18px;color:var(--subject)}
+#panelBody .research-subject h4 small{margin-left:auto;font:12px Georgia;color:#776545}
+#panelBody .research-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:5px}
+
+#panelBody .research-register .research-entry{display:grid;grid-template-columns:36px minmax(0,1fr);gap:8px;align-items:start;min-height:0;margin:0;padding:6px 8px 4px;border:1px solid #a68a5b40;border-left:3px solid var(--subject);border-radius:3px;background:var(--subject-wash);box-shadow:none}
+#panelBody .research-register .research-entry .research-art{width:36px;height:36px}
+#panelBody .research-register .research-entry .research-art>*{max-width:36px;max-height:36px}
+#panelBody .research-register .research-entry-body{display:block;min-width:0}
+#panelBody .research-register .research-entry-title{display:flex;flex-wrap:nowrap;align-items:baseline;justify-content:space-between;gap:6px;font:15px/1.25 Georgia}
+#panelBody .research-register .research-entry-title>span{display:inline;margin:0;font-size:11px;color:#6e5c3a;white-space:nowrap}
+#panelBody .research-register .research-entry-body>p{margin:2px 0 0;font:12px/1.35 Georgia;color:#5f533c;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#panelBody .research-needs{display:block;margin-top:2px;font:12px/1.35 Georgia;color:#6e5c3a}
+#panelBody .research-link{display:inline;min-height:0;padding:0;border:0;background:none;box-shadow:none;font:italic 12px Georgia;color:#7a3d1c;text-decoration:underline dotted;cursor:pointer}
+#panelBody .research-register .research-entry-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:4px 6px;max-width:none;margin-top:3px}
+#panelBody .research-register .research-entry-actions .knowledge-flags{min-height:0;min-width:0;margin:0;padding:0}
+#panelBody .research-register .research-entry .knowledge-flag,#panelBody .research-register .research-entry .knowledge-flag svg{width:15px;height:19px}
+#panelBody .research-register .research-entry-actions button{min-height:32px;padding:2px 10px;font-size:12px;line-height:1.2}
+#panelBody .research-register .research-entry-actions .research-goal-button{background:none;border:1px solid #a68a5b80;color:#5f4d2c}
+#panelBody .research-register .research-entry-actions>details{margin-left:auto}
+#panelBody .research-register .research-entry-actions summary{min-height:32px;padding:7px 2px;font-size:12px}
+#panelBody .research-register .research-entry-actions>details[open]{flex-basis:100%;margin:0;padding:2px 0 4px}
+
+#panelBody .research-register .status-ready{background:linear-gradient(var(--subject-wash),var(--subject-wash)),#f6ead0b0}
+#panelBody .research-register .status-active{box-shadow:inset 0 0 0 1px #8f6f2f}
+#panelBody .research-register .status-locked{background:#c9b99412}
+#panelBody .research-register .status-locked .research-art{filter:grayscale(1);opacity:.5}
+#panelBody .research-register .status-locked .research-entry-title b{color:#5e553f;font-weight:500}
+#panelBody .research-register .status-known{opacity:.7}
+#panelBody .research-register .research-entry.on-goal{padding-left:8px;box-shadow:inset 0 0 0 2px #c4952f}
+#panelBody .research-register .research-entry.on-goal .research-entry-title b::before{content:'★ ';color:#a87a20}
+#panelBody .research-known-line{margin:4px 2px 0;font:12px/1.4 Georgia;color:#776545}
+
+@media(max-width:750px){
+ #panelBody .research-catalogue .research-register{max-height:none;min-height:0}
+ #panelBody .research-catalogue .research-categories button{min-height:40px;font-size:12px}
+ #panelBody .research-register .research-entry-actions button,#panelBody .research-register .research-entry-actions summary{min-height:36px}
+}

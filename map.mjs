@@ -7,6 +7,11 @@ import {surfaceSites,surfacePatch,readSurfaceTextures,seaTextureStrength,drawTow
 import {TERRAIN_SURFACES,groundPatterns,drawBiome} from './terrain-art.mjs';
 import {createMiniAtlas,seaSurface,atlasCompass} from './royal-map-art.mjs';
 import {minorShades} from './minor-shades.mjs';
+import {fogLayer,drawFog} from './map-fog.mjs';
+// Paddy, 12 December 2026: "The unexplored map needs a graphical update - I think a
+// gloomy black would look better"; then "gradually fade into foggyness". The chart beneath
+// is a misty grey; map-fog.mjs thickens it to near-black away from explored ground.
+function unexploredGloom(ctx,x,y,w,h,atlas){const cx=x+w/2,cy=y+h/2,g=ctx.createRadialGradient(cx,cy,0,cx,cy,Math.hypot(w,h)/2);g.addColorStop(0,atlas?'#7a7060':'#596164');g.addColorStop(1,atlas?'#5e5647':'#41484b');return g;}
 import {coastlineGeometry} from './coastline.mjs';
 import {provinceBorderEdges,drawProvinceBorders,drawNewWorldOwnership} from './map-borders.mjs';
 import {selectionRing,labelPlacer,developmentMark} from './cartography.mjs';
@@ -88,7 +93,7 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
   cy=halfY>26?25.5:Math.max(halfY-.6,Math.min(52.2-halfY,cy));
  }
  function draw(){
-  civilianHits=[];armyHits=[];fleetHits=[];attackHits=[];if(!w||!h)return;constrainCamera();const s=getState(),ix=new Map(s.tiles.map(t=>[t.id,t])),seaLabels=[],hoverTarget=planningFleet()&&hoverTile?fleetTarget(hoverTile):null;ctx.clearRect(0,0,w,h);const labels=labelPlacer(w,h);labels.reserve({x:w-Math.min(w-16,330),y:0,w:Math.min(w-16,330),h:55});const ocean=ctx.createLinearGradient(0,0,w,h);ocean.addColorStop(0,'#1e6894');ocean.addColorStop(1,'#103e66');const atlas=scale<20,waves=landscape.patterns.sea??(reviewedSea??=reviewed.seaPattern(ctx))??paintedSea??seaSurface(ctx);waves.setTransform(new DOMMatrix().translate(w/2-cx*scale,h/2-cy*scale).scale(Math.max(.4,scale/75)*(landscape.patterns.sea?.8:reviewedSea?1:paintedSea?420/oceanArt.naturalWidth:1)));const seaPaint=atlas?'#d1bd8c':waves;ctx.fillStyle=atlas?'#d4bf8f':'#305a74';ctx.fillRect(0,0,w,h);const chart=screen({x:0,y:0});ctx.fillStyle=atlas?'#a99d7f':'#657f85';ctx.fillRect(chart.x-scale*.6,chart.y-scale*.6,109*scale,61*.866*scale);
+  civilianHits=[];armyHits=[];fleetHits=[];attackHits=[];if(!w||!h)return;constrainCamera();const s=getState(),ix=new Map(s.tiles.map(t=>[t.id,t])),seaLabels=[],hoverTarget=planningFleet()&&hoverTile?fleetTarget(hoverTile):null;ctx.clearRect(0,0,w,h);const labels=labelPlacer(w,h);labels.reserve({x:w-Math.min(w-16,330),y:0,w:Math.min(w-16,330),h:55});const ocean=ctx.createLinearGradient(0,0,w,h);ocean.addColorStop(0,'#1e6894');ocean.addColorStop(1,'#103e66');const atlas=scale<20,waves=landscape.patterns.sea??(reviewedSea??=reviewed.seaPattern(ctx))??paintedSea??seaSurface(ctx);waves.setTransform(new DOMMatrix().translate(w/2-cx*scale,h/2-cy*scale).scale(Math.max(.4,scale/75)*(landscape.patterns.sea?.8:reviewedSea?1:paintedSea?420/oceanArt.naturalWidth:1)));const seaPaint=atlas?'#d1bd8c':waves;ctx.fillStyle=atlas?'#d4bf8f':'#305a74';ctx.fillRect(0,0,w,h);const chart=screen({x:0,y:0});ctx.fillStyle=unexploredGloom(ctx,chart.x-scale*.6,chart.y-scale*.6,109*scale,61*.866*scale,atlas);ctx.fillRect(chart.x-scale*.6,chart.y-scale*.6,109*scale,61*.866*scale);
   if(s.seas){
    // Unknown sea and hidden land share the ocean background; only surveyed sea is overlaid.
    const knowledge=seaKnowledge(s),seen=knowledge.known;
@@ -179,8 +184,9 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
   drawNewWorldOwnership(ctx,s,visibleIds,screen,scale,hex,w,h);
   drawProvinceBorders(ctx,provinceBorderEdges(s.tiles,ix,visibleIds),screen,scale,ownershipColor);
   ctx.restore();
+  if(s.seas)drawFog(ctx,fogLayer(s,seaKnowledge(s).known,visibleIds,atlas),screen,scale);
   const unchartedSea=s.seas?.cellZones['28,28'],unchartedLand=ix.get('28,28');
-  if(!(unchartedSea&&(s.nations[s.player].seenSea??[]).includes(unchartedSea))&&!(unchartedLand&&visible(s,s.player,unchartedLand))){const p=screen({x:28,y:28});ctx.save();ctx.fillStyle='#43594f';ctx.font='italic 14px Georgia';ctx.textAlign='center';ctx.fillText('Unexplored',p.x,p.y);ctx.restore();}
+  if(!(unchartedSea&&(s.nations[s.player].seenSea??[]).includes(unchartedSea))&&!(unchartedLand&&visible(s,s.player,unchartedLand))){const p=screen({x:28,y:28});ctx.save();ctx.fillStyle='#8d8a7f';ctx.font='italic 14px Georgia';ctx.textAlign='center';ctx.fillText('Unexplored',p.x,p.y);ctx.restore();}
   visibleWorkers=[];
   if(scale>=26)for(const t of emptySurveyTiles(s,selectedCivilian())){
    const {x,y}=screen(t),r=Math.max(3,Math.min(6,scale*.075));

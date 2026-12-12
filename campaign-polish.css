@@ -182,3 +182,8 @@ button>.royal-icon,button>.royal-icon *{pointer-events:none}
 .battle-view .battle-automation [data-do=auto][aria-pressed=true]{background:#e0c589;border-color:#f5dba1;color:#302519}
 .battle-view .battle-automation [data-do=retreat]{margin:0}
 .battle-manual-actions{display:contents}.battle-automation[hidden]{display:none}
+/* Paddy, 12 December 2026: an offer's edge is the offering nation's colour. */
+#panelBody .card.nation-offer{border:3px solid var(--offer-colour);border-left-width:10px;box-shadow:0 1px 4px #2a201430}
+/* Diplomacy decisions wear a parchment frame (royal.css) whose border cannot be recoloured, so the
+   proposer's colour rings the parchment and runs down its left edge instead. */
+#panel[data-view="diplomacy"] #panelBody .card.nation-offer:has([data-action^="respond"]){outline:4px solid var(--offer-colour);outline-offset:0;box-shadow:-12px 0 0 var(--offer-colour),0 3px 8px #40210a55}

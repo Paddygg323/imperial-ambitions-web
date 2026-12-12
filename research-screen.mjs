@@ -18,16 +18,48 @@ export function researchScreen(s,ui,{foreignKnowledge,fundingPanel}){
   html+=`<article class="research-project"><div class="project-number" aria-hidden="true">${['I','II','III','IV'][i]??i+1}</div><div class="technology-heading"><span class="research-art">${researchArt(t)}</span><div><b>${esc(t.name)}</b><small class="research-eta">${turns===null?'Researchers idle — fund this project':`About ${turns} turns`}</small></div></div><div class="research-funding"><span class="funding-caption">Funding</span>${button('−','fund',{tech:p.tech,amount:Math.max(0,p.funding-step)},p.funding===0)}<strong>$${p.funding.toLocaleString()}<small>per turn</small></strong>${button('+','fund',{tech:p.tech,amount:p.funding+step})}</div><details><summary>Notes & prerequisites</summary><p>${esc(t.description)}</p><p>$${p.investment.toLocaleString()} invested · Funding steps $${step}</p>${button('Cancel project','cancelResearch',{tech:t.id})}</details></article>`;
  }
  if(vacancies)html+=`<div class="research-vacancy" data-vacancies="${vacancies}">${studyEngraving()}<div><b>${vacancies===slots?'Your scholars await a project':vacancies+' research '+(vacancies===1?'place':'places')+' available'}</b><p>${vacancies===slots?'Choose a technology to begin.':`You can fund ${vacancies} more ${vacancies===1?'project':'projects'}.`}</p>${button('Browse technologies','researchView',{view:'available'})}</div></div>`;
- html+=`</div></section><section class="research-scroll research-account"><strong>Research expenditure <span>$${budget.toLocaleString()} / turn</span></strong><details><summary>Treasury & funding</summary>${fundingPanel()}</details></section></aside><section class="research-scroll research-catalogue"><div class="folio-page-heading"><span>Technology register</span>${royalIcon('research')}</div><h3>${ui.view==='known'?'Discovered technologies':ui.view==='goals'?'Choose a research goal':'Researchable technologies'}</h3><div class="research-categories" aria-label="Technology subjects">`;
- for(const group of RESEARCH_GROUPS)html+=`<button data-action="researchCategory" data-args='${esc(JSON.stringify({group}))}' aria-pressed="${ui.group===group}">${royalIcon(subjectIcons[group])}<span>${group}</span></button>`;
- html+='</div><div class="research-view-switch" aria-label="Technology status">'+[['available','Available'],['known','Discovered'],['goals','All technologies']].map(([view,label])=>`<button data-action="researchView" data-args='${JSON.stringify({view})}' aria-label="${label}" aria-pressed="${ui.view===view}">${view==='goals'?'All technologies':label}</button>`).join('')+'</div>';
- html+=`<label class="research-search">${royalIcon('research')}<span class="research-search-label">Find technology</span><input id="researchSearch" type="search" aria-label="Find technology" value="${esc(ui.query)}" placeholder="Search names or unlocks"></label>`;
- let list=(ui.view==='available'?ready:Object.values(TECHS).filter(t=>ui.view==='known'?n.known.includes(t.id):!t.discovery)).filter(t=>(ui.group==='Show all'||researchGroup(t)===ui.group)&&(!ui.query||`${t.name} ${t.description}`.toLowerCase().includes(ui.query.toLowerCase())));
- list.sort((a,b)=>Number(path.has(b.id))-Number(path.has(a.id))||Number(a.id)-Number(b.id));
- html+=`<div class="research-list-count" role="status"><span>${list.length} technologies${n.goal?' · Goal prerequisites first':''}</span><span class="catalogue-scroll-cue">Scroll to browse ↓</span></div><div class="research-register">`;
- for(const t of list){
-  const active=n.projects.some(p=>p.tech===t.id),known=n.known.includes(t.id),missing=t.requires.filter(id=>!n.known.includes(id));
-  html+=`<article class="research-entry ${path.has(t.id)?'on-goal':''}"><span class="research-art research-sketch">${researchArt(t)}</span><div class="research-entry-body"><div class="research-entry-title"><b>${esc(t.name)}</b><span>${known?'Discovered':active?'In progress':'$'+fundingStep(t.id).toLocaleString()+' / turn'}</span></div><p>${esc(benefit(t))}</p><div class="research-entry-actions">${foreignKnowledge(t.id)}${!known&&!active?(readyIds.has(t.id)?button('Research','startResearch',{tech:t.id},n.projects.length>=slots):`<small>${missing.length} prerequisites remaining</small>`):''}${!known&&ui.view==='goals'?button(n.goal===t.id?'Current goal':'Set goal','goal',{tech:t.id},n.goal===t.id):''}<details><summary aria-label="Details for ${esc(t.name)}">Details</summary><p>${esc(t.description)}</p>${!known&&ui.view!=='goals'?button(n.goal===t.id?'Current goal':'Set goal','goal',{tech:t.id},n.goal===t.id):''}<p>Requires: ${t.requires.map(id=>`${n.known.includes(id)?'✓ ':''}${esc(TECHS[id].name)}`).join(', ')||'None'}</p></details></div></div></article>`;
+ html+=`</div></section><section class="research-scroll research-account"><strong>Research expenditure <span>$${budget.toLocaleString()} / turn</span></strong><details><summary>Treasury & funding</summary>${fundingPanel()}</details></section></aside><section class="research-scroll research-catalogue"><div class="folio-page-heading"><span>Technology register</span>${royalIcon('research')}</div>${catalogue(s,n,ui,{path,readyIds,slots,foreignKnowledge})}</section></div></div>`;
+ return html;
+}
+
+// Paddy, 12 December 2026: "I feel like I can only find some tech using the search
+// function and new players wont know the names. lets introduce so slight color
+// variations. Lets also pack the page closer together so we can see more techs at
+// once". The register now opens on every technology, grouped by subject, each
+// subject with its own faint tint. Within a subject: projects in progress, then what
+// can be researched now, then locked technologies naming the prerequisites they still
+// need (each name finds that technology), and a single line of discoveries last.
+export const SUBJECT_TINTS=Object.freeze({Gathering:'gathering',Army:'army',Finance:'finance',Industry:'industry',Navy:'navy'});
+const VIEWS=[['all','All'],['available','Ready now'],['known','Discovered']];
+function catalogue(s,n,ui,{path,readyIds,slots,foreignKnowledge}){
+ const view=ui.view==='goals'?'all':ui.view??'all',query=(ui.query??'').toLowerCase();
+ const status=t=>n.projects.some(p=>p.tech===t.id)?'active':n.known.includes(t.id)?'known':readyIds.has(t.id)?'ready':'locked';
+ const order={active:0,ready:1,locked:2,known:3};
+ const matches=t=>!t.discovery&&(ui.group==='Show all'||!ui.group||researchGroup(t)===ui.group)&&(!query||`${t.name} ${t.description} ${benefit(t)}`.toLowerCase().includes(query))
+  &&(view==='all'||view==='known'?status(t)==='known'||view==='all':status(t)==='ready'||status(t)==='active');
+ const list=Object.values(TECHS).filter(matches).sort((a,b)=>order[status(a)]-order[status(b)]||Number(path.has(b.id))-Number(path.has(a.id))||Number(a.id)-Number(b.id));
+ let html=`<div class="research-categories" aria-label="Technology subjects">`;
+ for(const group of RESEARCH_GROUPS)html+=`<button class="subject-${SUBJECT_TINTS[group]??'all'}" data-action="researchCategory" data-args='${esc(JSON.stringify({group}))}' aria-pressed="${(ui.group??'Show all')===group}">${royalIcon(subjectIcons[group])}<span>${group}</span></button>`;
+ html+='</div><div class="research-tools"><div class="research-view-switch" aria-label="Technology status">'+VIEWS.map(([v,label])=>`<button data-action="researchView" data-args='${JSON.stringify({view:v})}' aria-pressed="${view===v}">${label}</button>`).join('')+'</div>';
+ html+=`<label class="research-search">${royalIcon('research')}<span class="research-search-label">Find technology</span><input id="researchSearch" type="search" aria-label="Find technology" value="${esc(ui.query??'')}" placeholder="Search names or unlocks"></label></div>`;
+ const ready=list.filter(t=>status(t)==='ready').length;
+ html+=`<div class="research-list-count" role="status"><span>${list.length} technologies${ready&&view!=='known'?` · ${ready} ready to research`:''}${n.goal?' · Goal path marked':''}</span><span class="research-key"><i class="key-ready"></i>Ready <i class="key-locked"></i>Locked <i class="key-goal"></i>Goal</span></div><div class="research-register">`;
+ const groups=(ui.group&&ui.group!=='Show all')?[ui.group]:RESEARCH_GROUPS.filter(g=>g!=='Show all');
+ for(const group of groups){
+  const items=list.filter(t=>researchGroup(t)===group);if(!items.length)continue;
+  const open=items.filter(t=>status(t)!=='known'),known=items.filter(t=>status(t)==='known');
+  html+=`<section class="research-subject subject-${SUBJECT_TINTS[group]}" aria-label="${group}"><h4>${royalIcon(subjectIcons[group])}<span>${group}</span><small>${open.filter(t=>status(t)==='ready').length} ready · ${open.length-open.filter(t=>status(t)==='active').length} to discover</small></h4><div class="research-grid">`;
+  for(const t of view==='known'?known:open)html+=entry(t,status(t));
+  html+='</div>';
+  if(view==='all'&&known.length)html+=`<p class="research-known-line"><b>Discovered:</b> ${known.map(t=>esc(t.name)).join(' · ')}</p>`;
+  html+='</section>';
  }
- return html+(list.length?'':'<p class="research-empty">No technologies match. Try another subject or clear your search.</p>')+'</div></section></div></div>';
+ function entry(t,st){
+  const missing=t.requires.filter(id=>!n.known.includes(id));
+  const label={active:'In progress',known:'Discovered',ready:'$'+fundingStep(t.id).toLocaleString()+' / turn',locked:'Locked'}[st];
+  const needs=st==='locked'?`<small class="research-needs">Needs ${missing.map(id=>`<button class="research-link" data-action="researchFind" data-args='${esc(JSON.stringify({name:TECHS[id].name}))}'>${esc(TECHS[id].name)}</button>`).join(', ')}</small>`:'';
+  const actions=(st==='ready'?button('Research','startResearch',{tech:t.id},n.projects.length>=slots):'')+(st!=='known'?button(n.goal===t.id?'Current goal':'Set goal','goal',{tech:t.id},n.goal===t.id).replace('<button ','<button class="research-goal-button" '):'');
+  return `<article class="research-entry status-${st} ${path.has(t.id)?'on-goal':''}"><span class="research-art research-sketch">${researchArt(t)}</span><div class="research-entry-body"><div class="research-entry-title"><b>${esc(t.name)}</b><span>${label}</span></div><p>${esc(benefit(t))}</p>${needs}<div class="research-entry-actions">${foreignKnowledge(t.id)}${actions}<details><summary aria-label="Details for ${esc(t.name)}">Details</summary><p>${esc(t.description)}</p><p>Requires: ${t.requires.map(id=>`${n.known.includes(id)?'✓ ':''}${esc(TECHS[id].name)}`).join(', ')||'None'}</p></details></div></div></article>`;
+ }
+ return html+(list.length?'':'<p class="research-empty">No technologies match. Try another subject or clear your search.</p>')+'</div>';
 }
