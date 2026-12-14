@@ -16,13 +16,17 @@ const SHADES={
 const ALPHA=[.9,.95,.98,.99,1],MIST=.66;
 export const GLIMPSE_ODDS=Object.freeze({dark:.75,mist:.15,clear:.10});
 const patch=(x,y)=>{let h=Math.imul(x,374761393)+Math.imul(y,668265263)>>>0;h=Math.imul(h^h>>>13,1274126177)>>>0;return ((h^h>>>16)>>>0)/4294967296;};
-// A frontier cell's lot: 'dark' (75%), 'mist' (15%) or 'clear' (10%), fixed per campaign.
-export function frontierLot(s,x,y){const r=patch(x+((s.preferenceSeed??0)%997),y+((s.preferenceSeed??0)%991));return r<GLIMPSE_ODDS.dark?'dark':r<GLIMPSE_ODDS.dark+GLIMPSE_ODDS.mist?'mist':'clear';}
+// A border's lot: 'dark' (75%), 'mist' (15%) or 'clear' (10%), fixed per campaign. Paddy:
+// "it should be done by border not by cell as itll look bazarre if we have 1/4 tiles
+// showing on a border", so every frontier cell of one unexplored province (or sea zone)
+// shares its lot.
+export function borderLot(s,key){let h=(s.preferenceSeed??0)>>>0;for(const c of String(key))h=Math.imul(h^c.charCodeAt(0),16777619)>>>0;const r=patch(h&0xffff,h>>>16);return r<GLIMPSE_ODDS.dark?'dark':r<GLIMPSE_ODDS.dark+GLIMPSE_ODDS.mist?'mist':'clear';}
+export function frontierLot(s,x,y,provinceAt){const id=x+','+y;return borderLot(s,provinceAt?.get(id)??s.seas?.cellZones?.[id]??id);}
 let cache=null;
 const neighbours=(x,y)=>{const odd=y%2;return [[x-1,y],[x+1,y],[x-1+odd,y-1],[x+odd,y-1],[x-1+odd,y+1],[x+odd,y+1]];};
 export function fogLayer(s,knownSea,visibleIds,atlas){
  const key=(atlas?'a':'t')+visibleIds.size+'|'+(s.preferenceSeed??0)+'|'+[...knownSea].sort().join(',');
- const lot=(x,y)=>frontierLot(s,x,y);
+ const provinceAt=new Map(s.tiles.map(t=>[t.id,t.province])),lot=(x,y)=>frontierLot(s,x,y,provinceAt);
  if(cache?.key===key)return cache;
  const known=new Uint8Array(WIDTH*HEIGHT),dist=new Uint8Array(WIDTH*HEIGHT).fill(255),queue=[];
  const at=(x,y)=>y*WIDTH+x;
