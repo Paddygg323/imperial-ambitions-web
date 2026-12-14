@@ -57,7 +57,7 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&canvas.isConnected)draw();});
  reducedMotion.addEventListener('change',()=>draw());
  document.querySelector('#panel')?.addEventListener('close',()=>draw());
- const ctx=canvas.getContext('2d');const landscape=createLandscapeSurfaces(ctx,()=>draw());let scale=52,cx=80,cy=23,selected=null,w=0,h=0,civilianHits=[],armyHits=[],fleetHits=[];let hoverTile=null,hoverPoint=null,attackHits=[];
+ const ctx=canvas.getContext('2d');const landscape=createLandscapeSurfaces(ctx,()=>draw());let landIds=null,scale=52,cx=80,cy=23,selected=null,w=0,h=0,civilianHits=[],armyHits=[],fleetHits=[];let hoverTile=null,hoverPoint=null,attackHits=[];
  const point=t=>({x:t.x+(t.y%2)*.5,y:t.y*.866});
  const screen=t=>{const p=point(t);return {x:(p.x-cx)*scale+w/2,y:(p.y-cy)*scale+h/2};};
  const mini=createMiniAtlas(document.getElementById('minimap'),getState,(x,y)=>{cx=x;cy=y;draw();});
@@ -185,10 +185,11 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
   // provinces and its hard to make out which ones I have and which I need to take
   // still". New World land is washed by owner: a faint tint of the Great Power's colour
   // on colonies, a sepia shade on land tribes still hold. The Old World is unchanged.
-  drawNewWorldOwnership(ctx,s,visibleIds,screen,scale,hex,w,h);
-  drawProvinceBorders(ctx,provinceBorderEdges(s.tiles,ix,visibleIds),screen,scale,ownershipColor);
+  drawNewWorldOwnership(ctx,s,drawnIds,screen,scale,hex,w,h);
   ctx.restore();
   if(fog)drawFog(ctx,fog,screen,scale);
+  // Borders go over the fog, so the frontier shows a clear coloured edge even beside dark land.
+  ctx.save();drawProvinceBorders(ctx,provinceBorderEdges(s.tiles,ix,visibleIds,landIds??=new Set(s.tiles.map(t=>t.id))),screen,scale,ownershipColor);ctx.restore();
   const unchartedSea=s.seas?.cellZones['28,28'],unchartedLand=ix.get('28,28');
   if(!(unchartedSea&&(s.nations[s.player].seenSea??[]).includes(unchartedSea))&&!(unchartedLand&&visible(s,s.player,unchartedLand))){const p=screen({x:28,y:28});ctx.save();ctx.fillStyle='#8d8a7f';ctx.font='italic 14px Georgia';ctx.textAlign='center';ctx.fillText('Unexplored',p.x,p.y);ctx.restore();}
   visibleWorkers=[];

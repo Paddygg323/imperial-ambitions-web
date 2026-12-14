@@ -1,8 +1,11 @@
 // Paddy, 12 December 2026: "I think a gloomy black would look better"; then "gradually
 // fade into foggyness"; then, 14 December: "now the whole map feels misty ... Im finding it
 // hard to decide where to attack next" and chose a dark chart with a narrow edge, the ring
-// just beyond the frontier glimpsed with its towns and resources. So: one ring of thin,
-// slightly uneven mist over glimpsed land, then near-black from the second cell out. The
+// just beyond the frontier glimpsed with its towns and resources. Then: "75% of the time no
+// glimpsed terrain 15% one tile of mist with a slight glimpse of what is behind ... 10% 1
+// tile fully revealed. All instances should have the clear cloured border shown". Each
+// frontier cell draws its lot from its position and the campaign, so it never changes
+// between turns; beyond the first ring everything is near-black. The
 // fog is painted once per change of knowledge into a small world-sized canvas, softened a
 // little, and drawn scaled up, so panning costs one drawImage.
 const K=5,PAD=2,WIDTH=108,HEIGHT=60;
@@ -10,12 +13,16 @@ const SHADES={
  terrain:['#3a4246','#14181a','#0b0d0e','#08090a','#060708'],
  atlas:['#4a4234','#1c1914','#100e0b','#0c0a08','#0c0a08'],
 };
-const ALPHA=[.5,.88,.97,.99,1],PATCHY=[[.32,.16]];
+const ALPHA=[.9,.95,.98,.99,1],MIST=.66;
+export const GLIMPSE_ODDS=Object.freeze({dark:.75,mist:.15,clear:.10});
 const patch=(x,y)=>{let h=Math.imul(x,374761393)+Math.imul(y,668265263)>>>0;h=Math.imul(h^h>>>13,1274126177)>>>0;return ((h^h>>>16)>>>0)/4294967296;};
+// A frontier cell's lot: 'dark' (75%), 'mist' (15%) or 'clear' (10%), fixed per campaign.
+export function frontierLot(s,x,y){const r=patch(x+((s.preferenceSeed??0)%997),y+((s.preferenceSeed??0)%991));return r<GLIMPSE_ODDS.dark?'dark':r<GLIMPSE_ODDS.dark+GLIMPSE_ODDS.mist?'mist':'clear';}
 let cache=null;
 const neighbours=(x,y)=>{const odd=y%2;return [[x-1,y],[x+1,y],[x-1+odd,y-1],[x+odd,y-1],[x-1+odd,y+1],[x+odd,y+1]];};
 export function fogLayer(s,knownSea,visibleIds,atlas){
- const key=(atlas?'a':'t')+visibleIds.size+'|'+[...knownSea].sort().join(',');
+ const key=(atlas?'a':'t')+visibleIds.size+'|'+(s.preferenceSeed??0)+'|'+[...knownSea].sort().join(',');
+ const lot=(x,y)=>frontierLot(s,x,y);
  if(cache?.key===key)return cache;
  const known=new Uint8Array(WIDTH*HEIGHT),dist=new Uint8Array(WIDTH*HEIGHT).fill(255),queue=[];
  const at=(x,y)=>y*WIDTH+x;
@@ -30,14 +37,15 @@ export function fogLayer(s,knownSea,visibleIds,atlas){
  for(let y=0;y<HEIGHT;y++)for(let x=0;x<WIDTH;x++){
   const d=dist[at(x,y)];if(d===0)continue;const level=Math.min(4,(d===255?5:d)-1);
   const cx=(x+(y%2)*.5+PAD)*K,cy=(y*.866+PAD)*K;
-  g.globalAlpha=PATCHY[level]?PATCHY[level][0]+PATCHY[level][1]*patch(x,y):ALPHA[level];g.fillStyle=shade[level];g.beginPath();
+  const kind=d===1?lot(x,y):'dark';if(kind==='clear')continue;
+  g.globalAlpha=kind==='mist'?MIST:ALPHA[level];g.fillStyle=kind==='mist'?'#3a4246':shade[level];g.beginPath();
   for(let i=0;i<6;i++){const a=(i*60-30)*Math.PI/180;i?g.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r):g.moveTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r);}
   g.fill();
  }
  // Soften once more where the browser supports canvas filters; scaling up smooths the rest.
  let soft=canvas;
  if('filter' in g){soft=document.createElement('canvas');soft.width=canvas.width;soft.height=canvas.height;const b=soft.getContext('2d');b.filter=`blur(${K*.5}px)`;b.drawImage(canvas,0,0);}
- const glimpse=new Set();for(const t of s.tiles){const d=t.x<WIDTH&&t.y<HEIGHT?dist[at(t.x,t.y)]:255;if(d===1)glimpse.add(t.id);}
+ const glimpse=new Set();for(const t of s.tiles){const d=t.x<WIDTH&&t.y<HEIGHT?dist[at(t.x,t.y)]:255;if(d===1&&lot(t.x,t.y)!=='dark')glimpse.add(t.id);}
  cache={key,canvas:soft,glimpse};
  return cache;
 }

@@ -2,13 +2,16 @@ import {neighbourIds} from './world.mjs';
 
 // Only shared, surveyed land edges are political boundaries. Do not trace each
 // resource tile, duplicate the coastline, or expose an unexplored province.
-export function provinceBorderEdges(tiles,index,visibleIds){
+// drawnIds adds land glimpsed beyond the frontier: an edge is drawn where both sides are
+// on the map and at least one is explored (Paddy, 14 December 2026: "I cant see where it
+// ends and tribe lands begin").
+export function provinceBorderEdges(tiles,index,visibleIds,drawnIds=visibleIds){
  const edges=[];
  for(const tile of tiles){
-  if(!visibleIds.has(tile.id))continue;
+  if(!drawnIds.has(tile.id))continue;
   for(const id of neighbourIds(tile)){
    const other=index.get(id);
-   if(!other||id<tile.id||!visibleIds.has(id)||other.province===tile.province)continue;
+   if(!other||id<tile.id||!drawnIds.has(id)||!(visibleIds.has(id)||visibleIds.has(tile.id))||other.province===tile.province)continue;
    edges.push({tile,other,national:tile.owner!==other.owner});
   }
  }
