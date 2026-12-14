@@ -8,6 +8,8 @@ import {allianceTerritorialFactor} from './alliance-territorial-factor.mjs';
 import {callToWarModifier} from './call-to-war-modifier.mjs';
 import {callToWarThreshold} from './call-to-war-personality.mjs';
 import {aiCallToWarDecision} from './ai-call-to-war-decision.mjs';
+import {callToWarResponse} from './call-to-war-response.mjs';
+import {ENEMY_ALLY_WEIGHT,acceptanceChance,diplomacyRoll} from './diplomacy-chance.mjs';
 // Read-only native5197c0 composition; not offer creation or treaty scheduling.
 export function campaignCallToWarDecision(s,recipient,ally,enemy,{defensive,strengths}={}){
  if(new Set([recipient,ally,enemy]).size!==3||[recipient,ally,enemy].some(id=>!s.nations[id]?.alive)||typeof defensive!=='boolean')throw Error('Three surviving Great Powers and call type required');
@@ -26,9 +28,12 @@ export function campaignCallToWarDecision(s,recipient,ally,enemy,{defensive,stre
  // An eliminated ally has no army or transport network to rate.
  const enemyAllies=NATIONS.map(([id])=>id).filter(id=>s.nations[id]?.alive&&(s.alliances??[]).some(pair=>pair.includes(enemy)&&pair.includes(id)&&id!==enemy));
  const military={own:rating(recipient),enemy:rating(enemy),support:rating(ally),allies:enemyAllies.map(rating)};
- const first=allianceMilitaryScore(military),total=s.provinces.filter(p=>p.old).length;
+ const first=allianceMilitaryScore(military,ENEMY_ALLY_WEIGHT),total=s.provinces.filter(p=>p.old).length;
  const territorial=id=>allianceTerritorialFactor(s.provinces.filter(p=>p.old&&p.owner===id).length,total);
  const modifier={turn:s.turn,enemyRelation:tradeRelation(s,recipient,enemy),allyRelation:tradeRelation(s,recipient,ally),base:first,ownFactor:territorial(recipient),enemyFactor:territorial(enemy)};
  const second=callToWarModifier(modifier);
- return {...aiCallToWarDecision({recipient,ally,enemy,defensive,alreadyAtWar:false,first,second,threshold,factor:n.warSupport}),branch,borderTarget,military,modifier,enemyAllies};
+ const evaluated=aiCallToWarDecision({recipient,ally,enemy,defensive,alreadyAtWar:false,first,second,threshold,factor:n.warSupport});
+ // Campaign policy: answer by a weighted roll rather than a fixed threshold.
+ const chance=acceptanceChance(evaluated.score,evaluated.required),roll=diplomacyRoll(s,'war-call',recipient,ally,enemy);
+ return {...evaluated,...callToWarResponse({recipient,ally,enemy,defensive,accept:roll<chance}),evaluatedAccept:evaluated.accepted,chance,roll,branch,borderTarget,military,modifier,enemyAllies};
 }

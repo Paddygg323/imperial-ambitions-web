@@ -1,4 +1,5 @@
 import {isHuman,humanPlayers} from './human-players.mjs';
+import {atAllianceLimit,MAX_ALLIANCES} from './diplomacy-chance.mjs';
 import {NATIONS} from './rules.mjs';
 import {atWar} from './diplomacy.mjs';
 import {computerAllianceResponse,allianceAcceptancePlan,recordAllianceTreaty} from './alliance-offer-response.mjs';
@@ -9,10 +10,13 @@ export function orderAlliance(s,nation,target,{cancel=false}={}){
  const offers=s.allianceOffers??[],exists=offers.some(o=>o.nation===nation&&o.target===target);
  if(cancel){if(!exists)throw Error('No pending alliance offer');s.allianceOffers=offers.filter(o=>o.nation!==nation||o.target!==target);return;}
  if(atWar(s,nation,target)||allied(s,nation,target))throw Error('Alliance requires normal peaceful relations');
+ if(atAllianceLimit(s,nation)||atAllianceLimit(s,target))throw Error(`A Great Power may hold at most ${MAX_ALLIANCES} alliances`);
  if(exists)throw Error('Alliance offer already pending');
  s.allianceOffers=[...offers,{nation,target}];
 }
 function settle(s,proposer,recipient,accept){
+ // Two offers settled in one turn could otherwise carry a power past the limit.
+ if(accept&&(atAllianceLimit(s,proposer)||atAllianceLimit(s,recipient)))accept=false;
  if(accept){
   const plan=allianceAcceptancePlan(s,recipient,proposer);recordAllianceTreaty(s,recipient,proposer);
   for(const o of plan.declarations)if(!(s.declarations??[]).some(x=>x.nation===o.nation&&x.target===o.target))(s.declarations??=[]).push(o);
