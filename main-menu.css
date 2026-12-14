@@ -30,3 +30,41 @@ html[data-loading] #mainMenu{visibility:hidden}
 #mainMenu .title-footer{grid-column:1/-1;text-align:center;color:#c5b898;font-size:14px;align-self:end;border-top:1px solid #8d7147;padding-top:14px}
 @media(max-width:720px){#mainMenu{padding:22px 16px;border-width:4px}#mainMenu .title-shell{grid-template-columns:1fr;gap:22px;max-width:450px}#mainMenu .title-brand{padding-top:3px}#mainMenu .title-ornament{font-size:36px}#mainMenu .title-edition{font-size:14px;margin:8px 0}#mainMenu h1{font-size:48px;margin:12px 0 20px}#mainMenu .title-intro,#mainMenu .title-standards{display:none}#mainMenu .title-paper{padding:20px}#mainMenu .title-paper>button{min-height:62px;font-size:19px}#mainMenu .title-footer{font-size:13px}}
 @media(max-height:560px) and (min-width:721px){#mainMenu .title-ornament,#mainMenu .title-standards{display:none}#mainMenu h1{font-size:54px}#mainMenu .title-intro{font-size:17px}#mainMenu .title-shell{gap:18px 48px}#mainMenu .title-paper{padding:16px 22px}}
+/* Difficulty / handicap settings (backlog item 67). */
+#mainMenu .title-shell--settings{grid-template-columns:1fr;max-width:760px;align-items:start}
+#mainMenu .title-shell--settings .title-brand{display:none}
+#mainMenu .hc-summary{text-align:center;font-weight:700;margin:0 0 8px}
+#mainMenu .hc-note{font-size:14px;line-height:1.45;margin:0 0 12px;color:#59452d}
+#mainMenu .hc-presets{display:grid;gap:8px;margin:12px 0}
+#mainMenu .hc-presets button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:58px;padding:10px 12px;text-align:left;background:#e5d1a5;border:2px solid #9a763e;color:#342716;font:700 18px Georgia,serif;cursor:pointer}
+#mainMenu .hc-presets button small{color:#59452d;font-weight:400}
+#mainMenu .hc-presets em{font-style:normal;font-weight:400;font-size:15px;margin-left:6px;color:#6b5434}
+#mainMenu .hc-presets button[aria-checked=true]{background:#10394a;border-color:#61431f;color:#ffe8b2;box-shadow:inset 0 0 0 2px #d9b46c}
+#mainMenu .hc-presets button[aria-checked=true] small,#mainMenu .hc-presets button[aria-checked=true] em{color:#e5d2ae}
+#mainMenu .hc-group h3{font:700 17px Georgia,serif;margin:20px 0 4px;padding-bottom:4px;border-bottom:2px solid #ac8648}
+#mainMenu .hc-row{padding:8px 0;border-bottom:1px solid #c9ad78}
+#mainMenu .hc-label{display:block;width:100%;min-height:40px;padding:6px 0;text-align:left;background:none;border:0;color:#3d2c18;font:700 16px/1.3 Georgia,serif;cursor:pointer;text-decoration:underline dotted #9a763e;text-underline-offset:4px}
+#mainMenu .hc-choices{display:flex;flex-wrap:wrap;gap:6px}
+#mainMenu .hc-choices button{flex:1 1 58px;min-height:44px;padding:6px 4px;background:#f3e6c6;border:2px solid #9a763e;color:#342716;font:15px Georgia,serif;cursor:pointer}
+#mainMenu .hc-choices button[aria-checked=true]{background:#10394a;border-color:#61431f;color:#ffe8b2;font-weight:700}
+#mainMenu .hc-unavailable .hc-label{color:#6f5d45}
+#mainMenu .hc-off{margin:0;font-size:14px;font-style:italic;color:#6f5d45}
+#mainMenu .hc-footer{position:sticky;bottom:calc(-1*max(24px,env(safe-area-inset-bottom)));margin:16px -8px 0;padding:10px 8px max(10px,env(safe-area-inset-bottom));background:#efddb6;border-top:3px double #ac8648;box-shadow:0 -6px 12px #efddb6}
+#mainMenu .hc-explain{margin:0 0 8px;font-size:14px;line-height:1.45;max-height:7.4em;overflow:auto}
+#mainMenu .hc-actions{display:flex;gap:8px}
+#mainMenu .hc-actions button{flex:1;min-height:52px;margin:0;padding:8px;background:#10394a;color:#ffe8b2;border:3px ridge #cca362;font:700 17px Georgia,serif;cursor:pointer}
+#mainMenu .hc-actions button[data-title=cancelDifficulty]{flex:0 0 32%;background:#5b4a32}
+@media(max-width:720px){#mainMenu .title-shell--settings{max-width:none}#mainMenu .hc-footer{bottom:-22px}}
+.difficulty-readonly details{border-bottom:1px solid #c9ad78;padding:6px 0}
+.difficulty-readonly summary{display:flex;justify-content:space-between;gap:12px;min-height:40px;align-items:center;cursor:pointer}
+.difficulty-readonly summary b{text-align:right}
+.difficulty-readonly .hc-unavailable summary{opacity:.75}
+.difficulty-readonly details p{margin:6px 0 4px;font-size:15px}
+.difficulty-readonly .hc-group h3{margin:18px 0 4px}
+#mainMenu .hc-label,#mainMenu .hc-choices button{box-shadow:none;border-radius:0}
+#mainMenu .hc-label:not(:disabled):hover{background:#e7d3a8}
+#mainMenu .hc-choices button:not(:disabled):hover,#mainMenu .hc-presets button:not(:disabled):hover{background:#e9d6ab}
+#mainMenu .hc-choices button[aria-checked=true]:hover,#mainMenu .hc-presets button[aria-checked=true]:hover{background:#225266}
+#mainMenu .hc-choices--5{display:grid;grid-template-columns:repeat(5,1fr)}
+@media(max-width:560px){#mainMenu .hc-choices--5{grid-template-columns:repeat(3,1fr)}}
+@media(max-height:520px){#mainMenu .hc-footer{padding-top:6px}#mainMenu .hc-explain{max-height:3em;font-size:13px;line-height:1.5;margin-bottom:6px}#mainMenu .hc-actions button{min-height:42px;font-size:16px}}

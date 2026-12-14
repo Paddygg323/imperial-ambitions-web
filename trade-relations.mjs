@@ -2,13 +2,27 @@ import {isHuman,humanPlayers} from './human-players.mjs';
 import {declarationRelations,allianceBreakRelations} from './war-relations.mjs';
 import {europe} from './world.mjs';
 import {startingRelation} from './starting-relations.mjs';
+import {handicapOptions} from './handicap.mjs';
 const historical=Object.fromEntries(europe.provinces.map(p=>[p.owner,Number(p.id.split('-')[0].slice(1))]));
 // Provisional New World generator order; does not claim original tribal layout.
 const tribes=['aztecs','incas','mayas','taino','iroquois','sioux','kwakiutl','cherokee','huron','pueblo'];
 export const countryIndex=id=>historical[id]??(tribes.includes(id)?12+tribes.indexOf(id):-1);
 export function tradeRelation(s,buyer,seller){
  const saved=s.relations?.[buyer]?.[seller];if(saved!==undefined)return saved;
- return startingRelation(countryIndex(buyer),countryIndex(seller),{humans:humanPlayers(s).map(countryIndex)});
+ const h=s.handicap?handicapOptions(s.handicap):null;
+ return startingRelation(countryIndex(buyer),countryIndex(seller),{humans:humanPlayers(s).map(countryIndex),powerDifficulty:h?.powerDiplomacy??2,tribalDifficulty:h?.newWorldDiplomacy??2});
+}
+// Original522446..52255e, after the starting matrix: Diplomatic Head Start with
+// Old World Minors (simulation+0x82). At0 each human Great Power gains a
+// consulate (office matrix value1) in every Old World minor; at3 or more each
+// computer Great Power's relations with them rise by5 in both directions.
+export function applyOldWorldDiplomacy(s,level){
+ const minors=Object.keys(s.minors??{}).filter(id=>countryIndex(id)>=6&&countryIndex(id)<12).sort((a,b)=>countryIndex(a)-countryIndex(b));
+ for(const n of Object.values(s.nations)){
+  const human=humanPlayers(s).includes(n.id);
+  if(level===0&&human)for(const m of minors)if(!(n.consulates??=[]).includes(m))n.consulates.push(m);
+  if(level>=3&&!human)for(const m of minors){s.relations[n.id][m]+=5;s.relations[m][n.id]+=5;}
+ }
 }
 export function initializeTradeRelations(s){
  const ids=[...Object.keys(s.nations),...Object.keys(s.minors??{})];s.relations??={};

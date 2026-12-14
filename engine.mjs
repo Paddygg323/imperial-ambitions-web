@@ -14,6 +14,8 @@ import {advanceWarCalls,answerWarCall,validWarCalls} from './war-call-phase.mjs'
 import {repairMinorCapitalLosses} from './conquest.mjs';
 import {advanceMaterials,receiveMaterial} from './material-debt.mjs';
 import {minorStartingArmy} from './starting-minor-armies.mjs';
+import {greatPowerStartingArmy} from './starting-great-power-army.mjs';
+import {handicapOptions,validConfig as validHandicap,configName} from './handicap.mjs';
 import {startingCivilianTiles} from './starting-civilians.mjs';
 import {initialInteriorPlanning,validInteriorPlanning} from './interior-planning-state.mjs';
 import {developCapitalStart} from './starting-development.mjs';
@@ -34,7 +36,7 @@ import {planCampaignDeclaration} from './ai-campaign.mjs';
 import {armyUpgrade} from './army-upgrade.mjs';
 import {planExploration} from './ai-exploration.mjs';
 import {planMerchants} from './ai-merchants.mjs';
-import {initializeTradeRelations,validTradeRelations} from './trade-relations.mjs';
+import {initializeTradeRelations,validTradeRelations,applyOldWorldDiplomacy} from './trade-relations.mjs';
 import {canBuildPort,recordPortExit,validPortExits} from './port-construction.mjs';
 import {developMinorStarts} from './minor-development.mjs';
 import {initializeMinors,tradeParty} from './trade-parties.mjs';
@@ -89,7 +91,10 @@ function enlist(n,cost){
  requireRule(productionBudget(n).remaining>=value,'Free the worker from production first');pay(n,cost.goods,cost.cash);n.workers=n.workers.filter(w=>!selected.includes(w));
  return selected;
 }
-export function createGame({player='england',humanPlayers:humans=null,seed=1500,preferenceSeed=Math.floor(Date.now()/1000)>>>0,simpleFood=false,civilianIdling=false,creditDifficulty=2,resourceDifficulty=2,cashDifficulty=2,agricultureDifficulty=2,technologyDifficulty=2,transportModel='legacy'}={}){
+export function createGame({player='england',humanPlayers:humans=null,seed=1500,preferenceSeed=Math.floor(Date.now()/1000)>>>0,simpleFood=false,civilianIdling=false,creditDifficulty=2,resourceDifficulty=2,cashDifficulty=2,agricultureDifficulty=2,technologyDifficulty=2,transportModel='legacy',handicap=null}={}){
+ // A handicap bundle from the new-campaign menu supplies every difficulty input.
+ const h=handicap===null?null:handicapOptions(handicap);
+ if(h)({cashDifficulty,resourceDifficulty,creditDifficulty,agricultureDifficulty,technologyDifficulty}=h);
  requireRule(['legacy','ports'].includes(transportModel),'Invalid transport model');
  requireRule(integer(preferenceSeed,0,0xffffffff),'Invalid preference seed');
  requireRule(typeof civilianIdling==='boolean','Invalid civilian idling setting');
@@ -104,34 +109,37 @@ export function createGame({player='england',humanPlayers:humans=null,seed=1500,
  // Native simulation+128 initializes from time(NULL), independently of map RNG.
  s.preferenceSeed=preferenceSeed;if(humans)s.humanPlayers=[...humans];
  if(transportModel==='ports')s.transportModel='ports';
+ if(h)s.handicap=structuredClone(handicap);
  const ix=worldIndex(s);
  for(const [id,name,color] of NATIONS){
   const capital=s.provinces.find(p=>p.owner===id&&p.capital).town;
   const stock=startingStock({difficulty:resourceDifficulty,human:isHuman(s,id)});
-  const n=s.nations[id]={id,name,color,capital,cash:startingCash({difficulty:cashDifficulty,human:isHuman(s,id)}),finance:initialCredit(creditDifficulty),gdp:0,lastConsumption:emptyGoods(),stock,workers:Object.entries(STARTING_WORKERS).flatMap(([type,count])=>Array.from({length:count},()=>worker(s,type))),known:startingTechnology({agriculture:agricultureDifficulty,technology:technologyDifficulty,human:isHuman(s,id)}),...(isHuman(s,id)?{}:{ministers:historicalMinisters(id),warSupport:1}),projects:[],goal:null,orders:orders(),simpleFood,simpleLuxuries:false,alive:true};
+  const n=s.nations[id]={id,name,color,capital,cash:startingCash({difficulty:cashDifficulty,human:isHuman(s,id)}),finance:initialCredit(creditDifficulty),gdp:0,lastConsumption:emptyGoods(),stock,workers:Object.entries(STARTING_WORKERS).flatMap(([type,count])=>Array.from({length:count},()=>worker(s,type))),known:startingTechnology({agriculture:agricultureDifficulty,technology:technologyDifficulty,human:isHuman(s,id)}),...(isHuman(s,id)?{}:{ministers:historicalMinisters(id),warSupport:1}),projects:[],goal:null,orders:orders(),simpleFood:h?h.humanSimpleFood&&isHuman(s,id):simpleFood,simpleLuxuries:!!h&&h.humanSimpleLuxuries&&isHuman(s,id),alive:true};
+  // Original research gain0x638763 reads Research Rate Advantage for humans only.
+  if(h&&isHuman(s,id))n.researchDifficulty=h.researchDifficulty;
   n.cityForecast=initialCityForecast();
   n.interiorPlanning=initialInteriorPlanning();
   n.revealed=s.tiles.filter(t=>s.provinces.find(p=>p.id===t.province)?.old).map(t=>t.id);n.prospected=[];n.seenSea=[];
   const home=ix.get(capital);home.port=true;recordPortExit(s,home,{initial:true});n.transportRoots=[capital];n.transportAssignments=initialTransportAssignments(capital);
   developCapitalStart(n,home,ix);
   for(const {type,tile} of startingCivilianTiles(s,id))s.civilians.push({id:nextId(s,'c'),owner:id,type,tile,order:null,sleep:false});
-  // Original InitialMilitia normal army setting2: capital only, defending.
-  const startingArmy=isHuman(s,id)?['arquebusier','knight','pikeman']:['pikeman','knight','arquebusier'];
+  // Original InitialMilitia: capital only, defending, by Military Head Start.
+  const startingArmy=greatPowerStartingArmy({difficulty:h?.militaryDifficulty??2,human:isHuman(s,id)});
   for(const type of startingArmy)s.armies.push({id:nextId(s,'a'),owner:id,type,province:home.province,hp:100,experience:0,defending:true,order:null});
   // Original capital fleet grant4feb8c: three carracks, first two defending.
   for(let i=0;i<3;i++)s.ships.push({id:nextId(s,'s'),owner:id,type:'carrack',cargo:SHIPS.carrack.cargo,location:'home',hp:SHIPS.carrack.hull,order:null,sleep:i<2});
  }
- initializeMinors(s);initializeTradeRelations(s);
+ initializeMinors(s);initializeTradeRelations(s);if(h)applyOldWorldDiplomacy(s,h.oldWorldDiplomacy);
  const minorDraw=()=>{s.minorMilitarySeed=(Math.imul(s.minorMilitarySeed??s.seed,214013)+2531011)>>>0;return (s.minorMilitarySeed>>>16)&32767;};
  for(const p of s.provinces)if(s.minors[p.owner]){
   const capital=p.town===s.minors[p.owner].capital;
-  for(const type of minorStartingArmy({old:p.old,capital,random:minorDraw}))s.armies.push({id:nextId(s,'a'),owner:p.owner,type,province:p.id,hp:100,experience:0,defending:true,order:null});
+  for(const type of minorStartingArmy({old:p.old,capital,strength:h?(p.old?h.oldWorldStrength:h.newWorldStrength):1,random:minorDraw}))s.armies.push({id:nextId(s,'a'),owner:p.owner,type,province:p.id,hp:100,experience:0,defending:true,order:null});
  }
 
  // Original557af0 marks the selected minor capital as a port before development.
  for(const m of Object.values(s.minors)){const home=ix.get(m.capital);home.port=true;recordPortExit(s,home,{initial:true});m.transportRoots=[m.capital];m.transportAssignments=initialTransportAssignments(m.capital);}
  developMinorStarts(s);markNativeCapitals(s);
- s.reports=[{nation:player,kind:'notice',text:'Rebuild development scenario. Starting cash, warehouse stocks, workforce and technology grants match the original normal setup. Capital-area development follows the original rule. Great-power starting forces use the original normal grant. Minor garrisons use the original middle military-strength setting. Overseas campaigning is not yet release-ready.'}];
+ s.reports=[{nation:player,kind:'notice',text:'Rebuild development scenario. Starting cash, warehouse stocks, workforce, technology grants and starting forces follow the original setup for '+(h?configName(handicap):'Normal')+' difficulty. Capital-area development follows the original rule. Overseas campaigning is not yet release-ready.'}];
  return s;
 }
 
@@ -535,6 +543,8 @@ export function validateGame(s){
  requireRule(s.cashDifficulty===undefined||integer(s.cashDifficulty,0,4),'Invalid cash difficulty');
  requireRule([s.agricultureDifficulty,s.technologyDifficulty].every(v=>v===undefined||integer(v,0,4)),'Invalid starting technology setting');
  requireRule(s.creditDifficulty===undefined||integer(s.creditDifficulty,0,4),'Invalid credit difficulty');
+ requireRule(s.handicap===undefined||validHandicap(s.handicap),'Invalid difficulty settings');
+ requireRule(Object.values(s.nations).every(n=>n.researchDifficulty===undefined||integer(n.researchDifficulty,0,4)),'Invalid research difficulty');
  if(s.minors!==undefined){
   requireRule(s.minors&&typeof s.minors==='object'&&!Array.isArray(s.minors)&&Object.keys(s.minors).length<=16,'Invalid minor countries');
   for(const [id,m] of Object.entries(s.minors)){
