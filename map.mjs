@@ -110,6 +110,14 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
   }
   const greys=minorShades(s),visibleIds=new Set(s.tiles.filter(t=>visible(s,s.player,t)).map(t=>t.id)),shoreKey=[...visibleIds].join('|');
   if(!shoreCache||shoreCache.key!==shoreKey){const geometry=coastlineGeometry(s.tiles,visibleIds);shoreCache={key:shoreKey,land:new Path2D(geometry.land),shore:new Path2D(geometry.shore)};}
+  const fog=s.seas?fogLayer(s,seaKnowledge(s).known,visibleIds,atlas):null;
+  // Land just beyond the frontier is glimpsed through the fog: terrain only, no resource, town or owner.
+  if(fog&&!atlas){const glimpsed=[...fog.glimpse].map(id=>ix.get(id)).filter(t=>t&&!visibleIds.has(t.id)).sort((a,b)=>a.y-b.y||a.x-b.x);ctx.save();ctx.globalAlpha=.75;
+   for(const t of glimpsed){const {x,y}=screen(t);if(x< -scale||y< -scale||x>w+scale||y>h+scale)continue;const key=t.terrain===13?'001-default':reviewedSpriteKey(t,null);
+    hex(x,y,scale*.6);ctx.fillStyle=colors[t.terrain===13?0:t.terrain]??'#8a9f58';ctx.fill();
+    if(scale>=20&&reviewed.tiles.has(key)&&!reviewed.isFeature(key)&&key!=='001-default'){ctx.save();hex(x,y,scale*.579);ctx.clip();reviewed.draw(ctx,key,x,y,scale);ctx.restore();}}
+   if(scale>=20)for(const t of glimpsed){const {x,y}=screen(t);if(x< -scale||y< -scale||x>w+scale||y>h+scale||t.terrain===13)continue;const key=reviewedSpriteKey(t,null);if(reviewed.isFeature(key))reviewed.drawFeature(ctx,key,x,y,scale);}
+   ctx.restore();}
   const transform=new DOMMatrix([scale,0,0,scale,w/2-cx*scale,h/2-cy*scale]),landShape=new Path2D(),shoreShape=new Path2D();landShape.addPath(shoreCache.land,transform);shoreShape.addPath(shoreCache.shore,transform);
   ctx.save();ctx.lineJoin='round';ctx.lineCap='round';ctx.strokeStyle='#52899350';ctx.lineWidth=Math.max(1,scale*.13);ctx.stroke(shoreShape);ctx.strokeStyle='#9eac8c90';ctx.lineWidth=Math.max(.7,scale*.055);ctx.stroke(shoreShape);ctx.restore();
   ctx.save();ctx.clip(landShape,'evenodd');
@@ -184,7 +192,7 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
   drawNewWorldOwnership(ctx,s,visibleIds,screen,scale,hex,w,h);
   drawProvinceBorders(ctx,provinceBorderEdges(s.tiles,ix,visibleIds),screen,scale,ownershipColor);
   ctx.restore();
-  if(s.seas)drawFog(ctx,fogLayer(s,seaKnowledge(s).known,visibleIds,atlas),screen,scale);
+  if(fog)drawFog(ctx,fog,screen,scale);
   const unchartedSea=s.seas?.cellZones['28,28'],unchartedLand=ix.get('28,28');
   if(!(unchartedSea&&(s.nations[s.player].seenSea??[]).includes(unchartedSea))&&!(unchartedLand&&visible(s,s.player,unchartedLand))){const p=screen({x:28,y:28});ctx.save();ctx.fillStyle='#8d8a7f';ctx.font='italic 14px Georgia';ctx.textAlign='center';ctx.fillText('Unexplored',p.x,p.y);ctx.restore();}
   visibleWorkers=[];

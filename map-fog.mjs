@@ -10,7 +10,11 @@ const SHADES={
  terrain:['#7d8486','#565d60','#33383b','#1a1d1f','#0b0c0e'],
  atlas:['#9a8f78','#6e6553','#463f33','#26221b','#100e0b'],
 };
-const ALPHA=[.5,.74,.88,.95,.99];
+// Paddy, 14 December 2026: "maybe sometimes we should see a detail around the edges but
+// covered in mist?". The first two rings are patchy: each cell's mist varies, so some
+// frontier land shows its terrain (never resources, towns or owners) through it.
+const ALPHA=[.5,.74,.88,.95,.99],PATCHY=[[.5,.3],[.74,.18]];
+const patch=(x,y)=>{let h=Math.imul(x,374761393)+Math.imul(y,668265263)>>>0;h=Math.imul(h^h>>>13,1274126177)>>>0;return ((h^h>>>16)>>>0)/4294967296;};
 let cache=null;
 const neighbours=(x,y)=>{const odd=y%2;return [[x-1,y],[x+1,y],[x-1+odd,y-1],[x+odd,y-1],[x-1+odd,y+1],[x+odd,y+1]];};
 export function fogLayer(s,knownSea,visibleIds,atlas){
@@ -29,14 +33,15 @@ export function fogLayer(s,knownSea,visibleIds,atlas){
  for(let y=0;y<HEIGHT;y++)for(let x=0;x<WIDTH;x++){
   const d=dist[at(x,y)];if(d===0)continue;const level=Math.min(4,(d===255?5:d)-1);
   const cx=(x+(y%2)*.5+PAD)*K,cy=(y*.866+PAD)*K;
-  g.globalAlpha=ALPHA[level];g.fillStyle=shade[level];g.beginPath();
+  g.globalAlpha=PATCHY[level]?PATCHY[level][0]+PATCHY[level][1]*patch(x,y):ALPHA[level];g.fillStyle=shade[level];g.beginPath();
   for(let i=0;i<6;i++){const a=(i*60-30)*Math.PI/180;i?g.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r):g.moveTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r);}
   g.fill();
  }
  // Soften once more where the browser supports canvas filters; scaling up smooths the rest.
  let soft=canvas;
  if('filter' in g){soft=document.createElement('canvas');soft.width=canvas.width;soft.height=canvas.height;const b=soft.getContext('2d');b.filter=`blur(${K*.9}px)`;b.drawImage(canvas,0,0);}
- cache={key,canvas:soft};
+ const glimpse=new Set();for(const t of s.tiles){const d=t.x<WIDTH&&t.y<HEIGHT?dist[at(t.x,t.y)]:255;if(d>=1&&d<=2)glimpse.add(t.id);}
+ cache={key,canvas:soft,glimpse};
  return cache;
 }
 // Draw the fog for the current camera. `screen` maps a world tile {x,y} to the canvas.
