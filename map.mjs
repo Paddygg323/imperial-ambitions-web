@@ -11,7 +11,7 @@ import {fogLayer,drawFog} from './map-fog.mjs';
 // Paddy, 12 December 2026: "The unexplored map needs a graphical update - I think a
 // gloomy black would look better"; then "gradually fade into foggyness". The chart beneath
 // is a misty grey; map-fog.mjs thickens it to near-black away from explored ground.
-function unexploredGloom(ctx,x,y,w,h,atlas){const cx=x+w/2,cy=y+h/2,g=ctx.createRadialGradient(cx,cy,0,cx,cy,Math.hypot(w,h)/2);g.addColorStop(0,atlas?'#7a7060':'#596164');g.addColorStop(1,atlas?'#5e5647':'#41484b');return g;}
+function unexploredGloom(ctx,x,y,w,h,atlas){const cx=x+w/2,cy=y+h/2,g=ctx.createRadialGradient(cx,cy,0,cx,cy,Math.hypot(w,h)/2);g.addColorStop(0,atlas?'#2b261e':'#1b2023');g.addColorStop(.6,atlas?'#1a1712':'#101315');g.addColorStop(1,atlas?'#0c0a08':'#060708');return g;}
 import {coastlineGeometry} from './coastline.mjs';
 import {provinceBorderEdges,drawProvinceBorders,drawNewWorldOwnership} from './map-borders.mjs';
 import {selectionRing,labelPlacer,developmentMark} from './cartography.mjs';
@@ -108,23 +108,19 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
 
    }
   }
-  const greys=minorShades(s),visibleIds=new Set(s.tiles.filter(t=>visible(s,s.player,t)).map(t=>t.id)),shoreKey=[...visibleIds].join('|');
-  if(!shoreCache||shoreCache.key!==shoreKey){const geometry=coastlineGeometry(s.tiles,visibleIds);shoreCache={key:shoreKey,land:new Path2D(geometry.land),shore:new Path2D(geometry.shore)};}
-  const fog=s.seas?fogLayer(s,seaKnowledge(s).known,visibleIds,atlas):null;
-  // Land just beyond the frontier is glimpsed through the fog: terrain only, no resource, town or owner.
-  if(fog&&!atlas){const glimpsed=[...fog.glimpse].map(id=>ix.get(id)).filter(t=>t&&!visibleIds.has(t.id)).sort((a,b)=>a.y-b.y||a.x-b.x);ctx.save();ctx.globalAlpha=.75;
-   for(const t of glimpsed){const {x,y}=screen(t);if(x< -scale||y< -scale||x>w+scale||y>h+scale)continue;const key=t.terrain===13?'001-default':reviewedSpriteKey(t,null);
-    hex(x,y,scale*.6);ctx.fillStyle=colors[t.terrain===13?0:t.terrain]??'#8a9f58';ctx.fill();
-    if(scale>=20&&reviewed.tiles.has(key)&&!reviewed.isFeature(key)&&key!=='001-default'){ctx.save();hex(x,y,scale*.579);ctx.clip();reviewed.draw(ctx,key,x,y,scale);ctx.restore();}}
-   if(scale>=20)for(const t of glimpsed){const {x,y}=screen(t);if(x< -scale||y< -scale||x>w+scale||y>h+scale||t.terrain===13)continue;const key=reviewedSpriteKey(t,null);if(reviewed.isFeature(key))reviewed.drawFeature(ctx,key,x,y,scale);}
-   ctx.restore();}
+  const greys=minorShades(s),visibleIds=new Set(s.tiles.filter(t=>visible(s,s.player,t)).map(t=>t.id));
+  // Paddy, 14 December 2026: dark unexplored land with a narrow edge, and the ring just
+  // beyond the frontier glimpsed in full, towns and resources included (minerals still
+  // need prospecting). Glimpsed tiles get ground, artwork and towns, never owners or borders.
+  const fog=s.seas?fogLayer(s,seaKnowledge(s).known,visibleIds,atlas):null,drawnIds=new Set([...visibleIds,...(fog&&!atlas?fog.glimpse:[])]),shoreKey=[...drawnIds].join('|');
+  if(!shoreCache||shoreCache.key!==shoreKey){const geometry=coastlineGeometry(s.tiles,drawnIds);shoreCache={key:shoreKey,land:new Path2D(geometry.land),shore:new Path2D(geometry.shore)};}
   const transform=new DOMMatrix([scale,0,0,scale,w/2-cx*scale,h/2-cy*scale]),landShape=new Path2D(),shoreShape=new Path2D();landShape.addPath(shoreCache.land,transform);shoreShape.addPath(shoreCache.shore,transform);
   ctx.save();ctx.lineJoin='round';ctx.lineCap='round';ctx.strokeStyle='#52899350';ctx.lineWidth=Math.max(1,scale*.13);ctx.stroke(shoreShape);ctx.strokeStyle='#9eac8c90';ctx.lineWidth=Math.max(.7,scale*.055);ctx.stroke(shoreShape);ctx.restore();
   ctx.save();ctx.clip(landShape,'evenodd');
   const grass=atlas?null:(landscape.patterns.grass??(reviewedGrass??=reviewed.grassPattern(ctx)));
   if(grass){grass.setTransform(new DOMMatrix().translate(w/2-cx*scale,h/2-cy*scale).scale(scale*1.1/256));ctx.fillStyle=grass;ctx.fillRect(0,0,w,h);}
   for(const t of s.tiles){const {x,y}=screen(t);if(x< -scale||y< -scale||x>w+scale||y>h+scale)continue;
-   if(!visible(s,s.player,t))continue;
+   if(!drawnIds.has(t.id))continue;
    hex(x,y,scale*.576);if(!grass){ctx.fillStyle=atlas?(s.nations[t.owner]?.color??greys.get(t.owner)??'#bead7a'):(colors[t.terrain]??'#8a9f58');ctx.fill();}if(scale>=20)detail(t,x,y,s,ix);hex(x,y,scale*.576);
    const nation=s.nations[t.owner];if(atlas){ctx.globalAlpha=.8;ctx.fillStyle=nation?.alive===false?'#a29d8f':nation?.color??greys.get(t.owner)??'#c9c3a5';ctx.fill();ctx.globalAlpha=1;}
 
@@ -132,14 +128,14 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
   if(!atlas){ctx.fillStyle=scale<45?'#909c6f28':'#909c6f0c';ctx.fillRect(0,0,w,h);}
   // Complete the ground before transport and silhouettes, so neighbouring
   // terrain patches never erase a road or the foot of a town.
-  for(const t of s.tiles){if(!visible(s,s.player,t))continue;const {x,y}=screen(t);
+  for(const t of s.tiles){if(!drawnIds.has(t.id))continue;const {x,y}=screen(t);
    if(t.river&&scale>12){const ends=riverDirections(t.riverCode).map(direction=>{const id=riverNeighbor(t,direction);if(!id)return null;const [tx,ty]=id.split(',').map(Number),q=screen({x:tx,y:ty});return {x:(x+q.x)/2,y:(y+q.y)/2};}).filter(Boolean);if(ends.length===2){ctx.save();ctx.lineCap='round';ctx.beginPath();ctx.moveTo(ends[0].x,ends[0].y);ctx.quadraticCurveTo(x,y,ends[1].x,ends[1].y);ctx.strokeStyle='#708b7d';ctx.lineWidth=Math.max(2,scale*.055);ctx.stroke();ctx.strokeStyle='#507b89';ctx.lineWidth=Math.max(1,scale*.028);ctx.stroke();ctx.restore();}}
   }
   if(!atlas)drawRoadNetwork(ctx,s,ix,screen,t=>visible(s,s.player,t),scale);
   // Coast/ground clipping must not cut off a tree canopy, development structure
   // or coastal town. Visible objects are drawn as whole silhouettes afterwards.
   ctx.restore();ctx.save();
-  for(const t of [...s.tiles].sort((a,b)=>a.y-b.y||a.x-b.x)){const {x,y}=screen(t);if(x< -scale||y< -scale||x>w+scale||y>h+scale||!visible(s,s.player,t))continue;
+  for(const t of [...s.tiles].sort((a,b)=>a.y-b.y||a.x-b.x)){const {x,y}=screen(t);if(x< -scale||y< -scale||x>w+scale||y>h+scale||!drawnIds.has(t.id))continue;
    if(scale>=20){
     ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#23352b';ctx.font=`600 ${Math.max(9,scale*.22)}px system-ui`;
     const resource=prospected(s,s.player,t)?t.resource:null;

@@ -1,19 +1,16 @@
-// Paddy, 12 December 2026: "The unexplored map needs a graphical update - I think a
-// gloomy black would look better", then "I dont like the unexplored land being jet
-// black instantly it looks too abrupt can we insteak make is gradually fade into
-// foggyness?". Unexplored cells are covered by fog that thickens with distance from
-// anything explored: a pale mist at the frontier, deepening to near-black about five
-// cells out. The fog is painted once per change of knowledge into a small world-sized
-// canvas and drawn scaled up, so its edges stay soft and panning costs one drawImage.
+// Paddy, 12 December 2026: "I think a gloomy black would look better"; then "gradually
+// fade into foggyness"; then, 14 December: "now the whole map feels misty ... Im finding it
+// hard to decide where to attack next" and chose a dark chart with a narrow edge, the ring
+// just beyond the frontier glimpsed with its towns and resources. So: one ring of thin,
+// slightly uneven mist over glimpsed land, then near-black from the second cell out. The
+// fog is painted once per change of knowledge into a small world-sized canvas, softened a
+// little, and drawn scaled up, so panning costs one drawImage.
 const K=5,PAD=2,WIDTH=108,HEIGHT=60;
 const SHADES={
- terrain:['#7d8486','#565d60','#33383b','#1a1d1f','#0b0c0e'],
- atlas:['#9a8f78','#6e6553','#463f33','#26221b','#100e0b'],
+ terrain:['#3a4246','#14181a','#0b0d0e','#08090a','#060708'],
+ atlas:['#4a4234','#1c1914','#100e0b','#0c0a08','#0c0a08'],
 };
-// Paddy, 14 December 2026: "maybe sometimes we should see a detail around the edges but
-// covered in mist?". The first two rings are patchy: each cell's mist varies, so some
-// frontier land shows its terrain (never resources, towns or owners) through it.
-const ALPHA=[.5,.74,.88,.95,.99],PATCHY=[[.5,.3],[.74,.18]];
+const ALPHA=[.5,.88,.97,.99,1],PATCHY=[[.32,.16]];
 const patch=(x,y)=>{let h=Math.imul(x,374761393)+Math.imul(y,668265263)>>>0;h=Math.imul(h^h>>>13,1274126177)>>>0;return ((h^h>>>16)>>>0)/4294967296;};
 let cache=null;
 const neighbours=(x,y)=>{const odd=y%2;return [[x-1,y],[x+1,y],[x-1+odd,y-1],[x+odd,y-1],[x-1+odd,y+1],[x+odd,y+1]];};
@@ -39,8 +36,8 @@ export function fogLayer(s,knownSea,visibleIds,atlas){
  }
  // Soften once more where the browser supports canvas filters; scaling up smooths the rest.
  let soft=canvas;
- if('filter' in g){soft=document.createElement('canvas');soft.width=canvas.width;soft.height=canvas.height;const b=soft.getContext('2d');b.filter=`blur(${K*.9}px)`;b.drawImage(canvas,0,0);}
- const glimpse=new Set();for(const t of s.tiles){const d=t.x<WIDTH&&t.y<HEIGHT?dist[at(t.x,t.y)]:255;if(d>=1&&d<=2)glimpse.add(t.id);}
+ if('filter' in g){soft=document.createElement('canvas');soft.width=canvas.width;soft.height=canvas.height;const b=soft.getContext('2d');b.filter=`blur(${K*.5}px)`;b.drawImage(canvas,0,0);}
+ const glimpse=new Set();for(const t of s.tiles){const d=t.x<WIDTH&&t.y<HEIGHT?dist[at(t.x,t.y)]:255;if(d===1)glimpse.add(t.id);}
  cache={key,canvas:soft,glimpse};
  return cache;
 }
