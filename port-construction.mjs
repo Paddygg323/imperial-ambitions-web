@@ -13,8 +13,10 @@ export function validPortExits(state){
 }
 // Original Engineer mask552e90 + port eligibility551920. Re-evaluate ownership
 // and river permission when an order is issued, rather than caching map results.
+// Swamps (base 4) are allowed: the owner's photo of the original shows a port
+// on the Alentejo swamp at 78,56 (backlog item 66). Hills and mountains are not.
 export function canBuildPort(state,tile,index=new Map(state.tiles.map(t=>[t.id,t]))){
- if([2,3,4].includes(baseTerrain[tile.terrain])||baseTerrain[tile.terrain]===undefined)return false;
+ if([2,3].includes(baseTerrain[tile.terrain])||baseTerrain[tile.terrain]===undefined)return false;
  for(let d=0;d<6;d++){
   const id=riverNeighbor(tile,d);if(!id||index.has(id))continue;
   if(state.seaClaims?.[id]!==undefined&&state.seaClaims[id]!==255)continue;
