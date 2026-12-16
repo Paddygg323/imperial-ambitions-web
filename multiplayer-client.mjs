@@ -2,6 +2,7 @@ import {NATIONS,nameOf} from './rules.mjs';
 import {mountBattle} from './battle-view.mjs';
 import {battleMode} from './battle-preference.mjs';
 import {goodsPortrait} from './industry-art.mjs';
+import {BALANCES,TECHS,RESOURCES,MAX_CUSTOM_CASH,startingBalance,playerHandicapText} from './player-handicaps.mjs';
 const SLOT='imperial-ambitions-online-v1';
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hex=bytes=>[...crypto.getRandomValues(new Uint8Array(bytes))].map(n=>n.toString(16).padStart(2,'0')).join('');
@@ -60,7 +61,34 @@ export function createMultiplayer({onView,onLeave,onBusy,onOrder,error:showError
   finally{schedule();}
  }
  const button=(label,act,attrs='')=>`<button type="button" data-online="${act}" ${attrs}>${label}</button>`;
- function statusList(){return `<ul class="multiplayer-players">${view.players.map(p=>`<li><i style="background:${NATIONS.find(n=>n[0]===p.nation)?.[2]}"></i><strong>${esc(p.name)}</strong><span>${nameOf(p.nation)}</span><small>${!p.alive?'Eliminated':view.phase==='lobby'?(p.nation===view.host?'Host':'Joined'):view.phase==='planning'?(p.ready?'Orders submitted':'Planning'):(p.nation===view.nation?'You':'Connected to campaign')}</small></li>`).join('')}</ul>`;}
+ // Family Hotseat handicaps: the host sets each player's row in the lobby;
+ // everyone sees every row, and the values are fixed once the campaign starts.
+ const option=(o,selected)=>`<option value="${o.id}"${o.id===selected?' selected':''}${o.available===false?' disabled':''}>${esc(o.label)}${o.cash?' · $'+o.cash.toLocaleString('en-GB'):''}${o.percent?' · +'+o.percent+'%':''}${o.count>0?' · '+o.count+' discoveries':''}${o.available===false?' (not yet available)':''}</option>`;
+ function handicapForm(p){
+  const h=p.handicap,id=esc(p.nation);
+  return `<fieldset class="multiplayer-handicap" data-handicap="${id}"><legend>Handicap for ${esc(p.name)}</legend>
+   <label>Starting balance<select name="balance">${BALANCES.map(o=>option(o,h.balance)).join('')}</select></label>
+   ${h.balance==='custom'?`<label>Exact cash ($0–$${MAX_CUSTOM_CASH.toLocaleString('en-GB')})<input name="cash" type="number" min="0" max="${MAX_CUSTOM_CASH}" step="1" inputmode="numeric" value="${h.cash}"></label>`:''}
+   <label>Starting tech<select name="tech">${TECHS.map(o=>option(o,h.tech)).join('')}</select></label>
+   <label>Resources<select name="resources">${RESOURCES.map(o=>option(o,h.resources)).join('')}</select></label></fieldset>`;
+ }
+ function statusList(){
+  const editing=view.phase==='lobby'&&view.host===view.nation&&online&&!credentials?.pending;
+  return `<ul class="multiplayer-players">${view.players.map(p=>`<li><i style="background:${NATIONS.find(n=>n[0]===p.nation)?.[2]}"></i><strong>${esc(p.name)}</strong><span>${nameOf(p.nation)}</span><small>${!p.alive?'Eliminated':view.phase==='lobby'?(p.nation===view.host?'Host':'Joined'):view.phase==='planning'?(p.ready?'Orders submitted':'Planning'):(p.nation===view.nation?'You':'Connected to campaign')}</small>${p.handicap?(editing?handicapForm(p):`<p class="multiplayer-handicap-text">Handicap: ${esc(playerHandicapText(p.handicap))}</p>`):''}</li>`).join('')}</ul>`;
+ }
+ let handicapFocus=null;
+ async function changeHandicap(e){
+  const set=e.target.closest('[data-handicap]');if(!set||busy||!view||view.phase!=='lobby')return;
+  const p=view.players.find(q=>q.nation===set.dataset.handicap),field=n=>set.querySelector(`[name="${n}"]`)?.value;
+  if(!p)return;
+  const balance=field('balance'),settings={balance,tech:field('tech'),resources:field('resources')};
+  if(balance==='custom'){
+   const typed=field('cash'),cash=typed===undefined?startingBalance(p.handicap):Number(typed);
+   if(typed===''||!Number.isSafeInteger(cash)||cash<0||cash>MAX_CUSTOM_CASH){error='Exact cash must be a whole amount from $0 to $1,000,000.';showError(error);visibleKey='';paint();return;}
+   settings.cash=cash;
+  }
+  try{await send({type:'handicap',nation:p.nation,settings});}catch{}
+ }
  let autoInstantBattle=null;
  function destroyBattle(){battle?.destroy();battle=null;battleId=null;}
  function paint(){
@@ -96,7 +124,7 @@ export function createMultiplayer({onView,onLeave,onBusy,onOrder,error:showError
   }else{
    body=statusList();
    if(!online||credentials.pending)body+=`<p role="status">${esc(error||'Confirming your last saved order…')}</p>${button('Reconnect','reconnect')}`;
-   else if(view.phase==='lobby')body+=`<p>Share the room code with your players. Everyone chooses their own nation before the host starts.</p>${view.host===view.nation?button('Start campaign','start',view.players.length<2?'disabled':''):'<p class="multiplayer-wait">Waiting for the host to start…</p>'}`;
+   else if(view.phase==='lobby')body+=`<p>Share the room code with your players. Everyone chooses their own nation before the host starts.</p><p class="multiplayer-handicap-note">${view.host===view.nation?'Give each player their own starting balance, tech and resources. They apply once at the start, on top of the shared Normal rules; computer nations are unchanged.':'The host sets each player’s starting balance, tech and resources.'}</p>${view.host===view.nation?button('Start campaign','start',view.players.length<2?'disabled':''):'<p class="multiplayer-wait">Waiting for the host to start…</p>'}`;
    else if(lobbyOpen)body+=button('Return to campaign','close');
    else if(view.phase==='planning')body+=me.alive?`<p class="multiplayer-wait">Your orders are saved. Waiting for the remaining players.</p>${button('Change my orders','unready')}`:'<p>Your nation has been eliminated. The other players can continue.</p>';
    else if(view.phase==='diplomacy'){
@@ -111,6 +139,8 @@ export function createMultiplayer({onView,onLeave,onBusy,onOrder,error:showError
   }
   overlay.innerHTML=`<article class="multiplayer-scroll">${header}${body}${error&&!view?`<p role="alert">${esc(error)}</p>`:''}</article>`;
   overlay.querySelectorAll('button,input,select').forEach(el=>{if(busy)el.disabled=true;});
+  // Saving a handicap re-renders the lobby; keep keyboard focus on that field.
+  if(handicapFocus&&!busy&&(!document.activeElement||document.activeElement===document.body||!overlay.contains(document.activeElement)))overlay.querySelector(`[data-handicap="${handicapFocus[0]}"] [name="${handicapFocus[1]}"]`)?.focus();
  }
  async function join(create){
   const form=overlay.querySelector('form');if(!form.reportValidity())return;
@@ -137,7 +167,8 @@ export function createMultiplayer({onView,onLeave,onBusy,onOrder,error:showError
    if(a==='buy'||a==='decline')await send({type:'trade',id:Number(b.dataset.id),quantity:a==='decline'?0:Number(overlay.querySelector('#onlineOffer'+b.dataset.id).value)});
   }catch(e){error=e.message;showError(error);paint();}
  }
- overlay.addEventListener('click',click);strip.addEventListener('click',click);
+ overlay.addEventListener('click',click);strip.addEventListener('click',click);overlay.addEventListener('change',changeHandicap);
+ overlay.addEventListener('focusin',e=>{const set=e.target.closest('[data-handicap]');handicapFocus=set&&e.target.name?[set.dataset.handicap,e.target.name]:null;});
  overlay.addEventListener('cancel',e=>{if(view){e.preventDefault();return;}lobbyOpen=false;});
  return {get active(){return !!view;},get current(){return view;},open(){lobbyOpen=true;visibleKey='';paint();},resume:reconnect,
   async order(action){try{await send({type:'order',order:action});onOrder(action);}catch{}},

@@ -1,4 +1,5 @@
 import {isHuman,humanPlayers} from './human-players.mjs';
+import {applyPlayerHandicap,validPlayerHandicap} from './player-handicaps.mjs';
 import {markNativeCapitals} from './native-capitals.mjs';
 import {clearReachedGoal} from './research-goal.mjs';
 import {payOverdueNativePrizes} from './conquest-spoils.mjs';
@@ -91,7 +92,7 @@ function enlist(n,cost){
  requireRule(productionBudget(n).remaining>=value,'Free the worker from production first');pay(n,cost.goods,cost.cash);n.workers=n.workers.filter(w=>!selected.includes(w));
  return selected;
 }
-export function createGame({player='england',humanPlayers:humans=null,seed=1500,preferenceSeed=Math.floor(Date.now()/1000)>>>0,simpleFood=false,civilianIdling=false,creditDifficulty=2,resourceDifficulty=2,cashDifficulty=2,agricultureDifficulty=2,technologyDifficulty=2,transportModel='legacy',handicap=null}={}){
+export function createGame({player='england',humanPlayers:humans=null,seed=1500,preferenceSeed=Math.floor(Date.now()/1000)>>>0,simpleFood=false,civilianIdling=false,creditDifficulty=2,resourceDifficulty=2,cashDifficulty=2,agricultureDifficulty=2,technologyDifficulty=2,transportModel='legacy',handicap=null,playerHandicaps=null}={}){
  // A handicap bundle from the new-campaign menu supplies every difficulty input.
  const h=handicap===null?null:handicapOptions(handicap);
  if(h)({cashDifficulty,resourceDifficulty,creditDifficulty,agricultureDifficulty,technologyDifficulty}=h);
@@ -104,12 +105,14 @@ export function createGame({player='england',humanPlayers:humans=null,seed=1500,
  requireRule(integer(agricultureDifficulty,0,4)&&integer(technologyDifficulty,0,4),'Invalid starting technology setting');
  requireRule(integer(creditDifficulty,0,4),'Invalid credit difficulty');
  requireRule(humans===null||Array.isArray(humans)&&humans.length>=2&&humans.length<=6&&new Set(humans).size===humans.length&&humans.includes(player)&&humans.every(id=>NATIONS.some(n=>n[0]===id)),'Invalid human nations');
+ requireRule(playerHandicaps===null||humans!==null&&playerHandicaps&&typeof playerHandicaps==='object'&&Object.entries(playerHandicaps).every(([id,v])=>humans.includes(id)&&validPlayerHandicap(v)),'Invalid player handicaps');
  const world=createHistoricalGameplayMap(seed);
  const s={schema:SCHEMA,civilianIdling,creditDifficulty,resourceDifficulty,cashDifficulty,agricultureDifficulty,technologyDifficulty,year:1500,turn:0,seed:seed>>>0,sequence:1,player,...world,nations:{},civilians:[],armies:[],ships:[],construction:[],reports:[],winner:null};
  // Native simulation+128 initializes from time(NULL), independently of map RNG.
  s.preferenceSeed=preferenceSeed;if(humans)s.humanPlayers=[...humans];
  if(transportModel==='ports')s.transportModel='ports';
  if(h)s.handicap=structuredClone(handicap);
+ if(playerHandicaps)s.playerHandicaps=structuredClone(playerHandicaps);
  const ix=worldIndex(s);
  for(const [id,name,color] of NATIONS){
   const capital=s.provinces.find(p=>p.owner===id&&p.capital).town;
@@ -117,6 +120,8 @@ export function createGame({player='england',humanPlayers:humans=null,seed=1500,
   const n=s.nations[id]={id,name,color,capital,cash:startingCash({difficulty:cashDifficulty,human:isHuman(s,id)}),finance:initialCredit(creditDifficulty),gdp:0,lastConsumption:emptyGoods(),stock,workers:Object.entries(STARTING_WORKERS).flatMap(([type,count])=>Array.from({length:count},()=>worker(s,type))),known:startingTechnology({agriculture:agricultureDifficulty,technology:technologyDifficulty,human:isHuman(s,id)}),...(isHuman(s,id)?{}:{ministers:historicalMinisters(id),warSupport:1}),projects:[],goal:null,orders:orders(),simpleFood:h?h.humanSimpleFood&&isHuman(s,id):simpleFood,simpleLuxuries:!!h&&h.humanSimpleLuxuries&&isHuman(s,id),alive:true};
   // Original research gain0x638763 reads Research Rate Advantage for humans only.
   if(h&&isHuman(s,id))n.researchDifficulty=h.researchDifficulty;
+  // Family Hotseat mod: each human's own balance, tech and stock, once.
+  if(s.playerHandicaps?.[id])applyPlayerHandicap(n,s.playerHandicaps[id]);
   n.cityForecast=initialCityForecast();
   n.interiorPlanning=initialInteriorPlanning();
   n.revealed=s.tiles.filter(t=>s.provinces.find(p=>p.id===t.province)?.old).map(t=>t.id);n.prospected=[];n.seenSea=[];
@@ -544,6 +549,7 @@ export function validateGame(s){
  requireRule([s.agricultureDifficulty,s.technologyDifficulty].every(v=>v===undefined||integer(v,0,4)),'Invalid starting technology setting');
  requireRule(s.creditDifficulty===undefined||integer(s.creditDifficulty,0,4),'Invalid credit difficulty');
  requireRule(s.handicap===undefined||validHandicap(s.handicap),'Invalid difficulty settings');
+ requireRule(s.playerHandicaps===undefined||s.humanPlayers!==undefined&&s.playerHandicaps&&typeof s.playerHandicaps==='object'&&!Array.isArray(s.playerHandicaps)&&Object.entries(s.playerHandicaps).every(([id,v])=>s.humanPlayers.includes(id)&&validPlayerHandicap(v)),'Invalid player handicaps');
  requireRule(Object.values(s.nations).every(n=>n.researchDifficulty===undefined||integer(n.researchDifficulty,0,4)),'Invalid research difficulty');
  if(s.minors!==undefined){
   requireRule(s.minors&&typeof s.minors==='object'&&!Array.isArray(s.minors)&&Object.keys(s.minors).length<=16,'Invalid minor countries');
