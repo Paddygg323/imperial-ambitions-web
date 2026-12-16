@@ -63,7 +63,7 @@ export function createMultiplayer({onView,onLeave,onBusy,onOrder,error:showError
  const button=(label,act,attrs='')=>`<button type="button" data-online="${act}" ${attrs}>${label}</button>`;
  // Family Hotseat handicaps: the host sets each player's row in the lobby;
  // everyone sees every row, and the values are fixed once the campaign starts.
- const option=(o,selected)=>`<option value="${o.id}"${o.id===selected?' selected':''}${o.available===false?' disabled':''}>${esc(o.label)}${o.cash?' · $'+o.cash.toLocaleString('en-GB'):''}${o.percent?' · +'+o.percent+'%':''}${o.count>0?' · '+o.count+' discoveries':''}${o.available===false?' (not yet available)':''}</option>`;
+ const option=(o,selected)=>`<option value="${o.id}"${o.id===selected?' selected':''}${o.available===false?' disabled':''}>${esc(o.label)}${o.cash?' · $'+o.cash.toLocaleString('en-GB'):''}${o.percent?' · +'+o.percent+'%':''}${o.count>0?' · '+o.count+' early discoveries':''}${o.available===false?' (not yet available)':''}</option>`;
  function handicapForm(p){
   const h=p.handicap,id=esc(p.nation);
   return `<fieldset class="multiplayer-handicap" data-handicap="${id}"><legend>Handicap for ${esc(p.name)}</legend>

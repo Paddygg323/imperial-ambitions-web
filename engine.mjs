@@ -1,5 +1,5 @@
 import {isHuman,humanPlayers} from './human-players.mjs';
-import {applyPlayerHandicap,validPlayerHandicap} from './player-handicaps.mjs';
+import {applyPlayerHandicap,playerHandicapRandom,validPlayerHandicap} from './player-handicaps.mjs';
 import {markNativeCapitals} from './native-capitals.mjs';
 import {clearReachedGoal} from './research-goal.mjs';
 import {payOverdueNativePrizes} from './conquest-spoils.mjs';
@@ -121,7 +121,7 @@ export function createGame({player='england',humanPlayers:humans=null,seed=1500,
   // Original research gain0x638763 reads Research Rate Advantage for humans only.
   if(h&&isHuman(s,id))n.researchDifficulty=h.researchDifficulty;
   // Family Hotseat mod: each human's own balance, tech and stock, once.
-  if(s.playerHandicaps?.[id])applyPlayerHandicap(n,s.playerHandicaps[id]);
+  if(s.playerHandicaps?.[id])applyPlayerHandicap(n,s.playerHandicaps[id],playerHandicapRandom(s.seed,id));
   n.cityForecast=initialCityForecast();
   n.interiorPlanning=initialInteriorPlanning();
   n.revealed=s.tiles.filter(t=>s.provinces.find(p=>p.id===t.province)?.old).map(t=>t.id);n.prospected=[];n.seenSea=[];
