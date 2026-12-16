@@ -20,11 +20,13 @@ export const MAX_CUSTOM_CASH=1000000;
 // Early game here means the first two research tiers (divisions 1 and 2), where
 // every one of the original's own head-start discoveries sits. Each draw only
 // offers a discovery whose prerequisites were already granted, as research
-// would. Technologies that need an overseas find (Sugar Cane, Gold…) are left
-// out: no nation starts with the find.
+// would. Technologies that need an overseas find (Sugar Cane, Spices, Gold…),
+// directly or through another technology, are left out: no nation starts with
+// the find.
 export const EARLY_GAME_DIVISIONS=2;
-const FINDS=new Set(TECHNOLOGY.technologies.filter(t=>t.discovery).map(t=>t.id));
-export const EARLY_GAME_DISCOVERIES=TECHNOLOGY.technologies.filter(t=>!t.discovery&&t.division>=1&&t.division<=EARLY_GAME_DIVISIONS&&t.requires.every(r=>!FINDS.has(String(r)))).map(t=>t.id);
+const BY_ID=Object.fromEntries(TECHNOLOGY.technologies.map(t=>[t.id,t]));
+const needsFind=t=>t.discovery||t.requires.some(r=>needsFind(BY_ID[String(r)]));
+export const EARLY_GAME_DISCOVERIES=TECHNOLOGY.technologies.filter(t=>t.division>=1&&t.division<=EARLY_GAME_DIVISIONS&&!needsFind(t)).map(t=>t.id);
 const EARLY=TECHNOLOGY.technologies.filter(t=>EARLY_GAME_DISCOVERIES.includes(t.id));
 export const TECHS=[
  {id:'reduced',label:'Reduced tech',count:0},
