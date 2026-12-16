@@ -7,6 +7,7 @@ import {battleCommand,openFieldPaths,canTargetRegiment,canBombardWall,battleSide
 import {deploymentTiles,tacticalDistance,tacticalNeighbours,retreatDistances} from './battlefield.mjs';
 import {usesMelee,terrainDamage,fortifiedDamage} from './tactical.mjs';
 import {fortCrossing,intactWall,canCrossWall,wallSegment} from './fort.mjs';
+import {troopStrength} from './battle-strength.mjs';
 
 export function chooseBattleAction(b,nation){
  const side=[b.attacker,b.defender].indexOf(nation);
@@ -52,6 +53,12 @@ export function chooseBattleAction(b,nation){
   const adjacent=tacticalNeighbours(u.tile,b.width,b.height);
   if(placed.some(t=>t.id!==u.id&&[0,1].includes(t.state)&&t.effective<t.hp&&adjacent.includes(t.tile)))return {type:'rally',unit:u.id};
  }
+ // Rally first: it restores fleeing strength.
+ // Paddy, 16 December 2026: "When an old world power is in a clearly lost fight they
+ // should retreat. The Spanish knight moved forwards and so died when he could have run
+ // away"; "The AI should retreat if its under half strength or if it cant kill any more
+ // enemy units." Rebuild policy, not native AI: see clearlyLost.
+ if(clearlyLost(b,side))return {type:'retreat'};
  // Manual p63: against an unreinforced fort, draw its shot with infantry
  // before moving light artillery into its firing zone. No combat-rule changes.
  // ai-temperaments revision 3: the diversion also applies when some defenders
@@ -169,6 +176,33 @@ export function siegeBreachTile(b){
  const candidates=b.cells.map((c,t)=>({c,t})).filter(({c,t})=>t>=b.width&&t%b.width<b.activeWidth&&c.fort&&!c.unit&&intactWall(b,t));
  candidates.sort((a,c)=>b.fortification.segments[wallSegment(b,a.t)]-b.fortification.segments[wallSegment(b,c.t)]||Math.abs(Math.floor(a.t/b.width)-Math.floor(b.height/2))-Math.abs(Math.floor(c.t/b.width)-Math.floor(b.height/2))||a.t-c.t);
  return candidates[0]?.t??null;
+}
+// A side is clearly beaten, and retreats, when either:
+// - it is under half strength: its fighting strength (each regiment's firepower +
+//   melee + defence, scaled by the share still fighting) is below half the enemy's.
+//   How the fight started does not matter (Paddy: "its just own strength vs enemy
+//   strength how the fight started is irrelevant"); or
+// - none of its regiments can do any damage to any enemy regiment left.
+// Tribal armies fight on, and fort defenders hold their walls. Generals add no
+// strength on their own, so a lone general always retreats.
+export const HALF_STRENGTH=.5;
+const fighters=(b,side)=>b.units.filter(u=>u.side===side&&u.type!=='general'&&!u.emplaced);
+const power=u=>{const d=regimentStats(u);return d.firepower+d.melee+d.defence;};
+export function fightingPower(b,side){return fighters(b,side).filter(u=>u.state===0).reduce((v,u)=>v+power(u)*troopStrength(u).fighting/100,0);}
+export function canHurtEnemy(b,side){
+ const enemies=b.units.filter(e=>e.side!==side&&e.tile!==null&&[0,1].includes(e.state)),generals=placedGenerals(b,1-side);
+ return fighters(b,side).some(u=>u.tile!==null&&u.state===0&&enemies.some(e=>{
+  const terrain={attackerTerrain:b.cells[u.tile].terrain,defenderTerrain:b.cells[e.tile].terrain};
+  return [true,...(regimentStats(u).firepower>0?[false]:[])].some(melee=>{const l=terrainDamage(u,e,{melee,generals,...terrain});return l.physicalLoss>0||l.effectiveLoss>0;});
+ }));
+}
+export function clearlyLost(b,side){
+ if(b.phase!=='combat'||b.retreating?.[side]||b.fortification)return false;
+ const own=b.units.filter(u=>u.side===side&&u.tile!==null&&u.state===0);
+ if(!own.length||own.some(u=>u.tribal))return false;
+ const mine=fightingPower(b,side),theirs=fightingPower(b,1-side);
+ if(mine<theirs*HALF_STRENGTH)return true;
+ return theirs>0&&!canHurtEnemy(b,side);
 }
 function placedGenerals(b,side){return b.units.filter(u=>u.side===side&&u.type==='general'&&u.tile!==null&&u.state===0);}
 function deployValue(u){const d=regimentStats(u);return u.type==='general'?1000+u.medals:(d.firepower+d.melee+d.defence)*u.hp/100;}

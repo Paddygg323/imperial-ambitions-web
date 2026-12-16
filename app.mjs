@@ -73,6 +73,9 @@ let turnRecorder=null;try{turnRecorder=localStorage.getItem('imperial-ambitions-
 // Owner, 11 December 2026: the original generates a new New World for every game (the
 // Old World stays historical). Solo campaigns had always used seed 1500.
 const newMapSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
+// Paddy, 16 December 2026: "when I click my brisbane tent my units from elsewhere are
+// in the list". Choose regiments from a garrison lists that province only.
+let armyRosterProvince=null;
 let state=createGame({transportModel:'ports',seed:newMapSeed()}),selected=null,civilian=null,fleetSelection=[],armySelection=[],currentPanel=null,industryTab='production',researchView='all',researchCategory='Show all',researchQuery='',researchLeaf='catalogue',messageTimer;
 const storage=campaignStorage(localStorage,window.AndroidGame),storedCampaign=readStoredCampaign(storage,SAVE,loadGame);
 if(storedCampaign.state)state=storedCampaign.state;
@@ -311,7 +314,7 @@ function renderSelection(){
 function foreignKnowledge(tech){const sources=technologySources(state,nation(),tech);if(!sources.length)return '';return `<button class="knowledge-flags" data-action="knowledgeFlags" data-args='${JSON.stringify({tech})}' aria-label="Identify countries that know this technology">`+sources.map(n=>`<span class="knowledge-flag" role="img" aria-label="${esc(n.name)}${n.spy?' · spy assistance':''}" style="--flag:${state.nations[n.id].color}">${nationEmblem(n.id,state.nations[n.id].color)}${n.spy?'<sup>s</sup>':''}</span>`).join('')+'</button>'; }
 
 
-function openPanel(name){if(name==='diplomacy'&&currentPanel!=='diplomacy'){diplomacyUI.action=null;diplomacyUI.mode='treaties';diplomacyUI.receipt=null;}fleetPlanning=false;if(name==='army'||name==='navy')civilian=null;currentPanel=name;renderPanel();if(!$('panel').open)$('panel').showModal();}
+function openPanel(name,{rosterProvince=null}={}){if(name==='army')armyRosterProvince=rosterProvince;if(name==='diplomacy'&&currentPanel!=='diplomacy'){diplomacyUI.action=null;diplomacyUI.mode='treaties';diplomacyUI.receipt=null;}fleetPlanning=false;if(name==='army'||name==='navy')civilian=null;currentPanel=name;renderPanel();if(!$('panel').open)$('panel').showModal();}
 function closePanel(){if(state.market){openPanel('trade');return;}currentPanel=null;$('panel').close();}
 function advanceCampaignTurn(){
  if(multiplayer?.active){multiplayer.ready();return;}
@@ -399,8 +402,9 @@ function renderPanel(){
  }else if(currentPanel==='rankings'){
   $('panelTitle').textContent='Power rankings';html=powerRankings(state);
  }else if(currentPanel==='army'){
-  const units=state.armies.filter(u=>u.owner===state.player);
-  html=button('Choose destination on map','planArmy',{},!armySelection.length)+'<p>Select individual regiments, then choose an owned province or colony. Redeployment across your empire needs no ships. Orders resolve when the turn ends. Stationary regiments recover 20 health per turn, up to 100; moving or attacking regiments do not.</p>';
+  const rosterName=armyRosterProvince&&state.provinces.find(p=>p.id===armyRosterProvince)?.name;
+  const units=state.armies.filter(u=>u.owner===state.player&&(!rosterName||u.province===armyRosterProvince));
+  html=button('Choose destination on map','planArmy',{},!armySelection.length)+(rosterName?`<p><b>Regiments in ${esc(rosterName)}</b> ${button('Show all regiments','armyRosterAll')}</p>`:'')+'<p>Select individual regiments, then choose an owned province or colony. Redeployment across your empire needs no ships. Orders resolve when the turn ends. Stationary regiments recover 20 health per turn, up to 100; moving or attacking regiments do not.</p>';
   if(!units.length)html+='<p>No regiments. Recruit them in Industry → Construction → Armoury.</p>';
   html+='<div class="army-roster">';
   for(const u of units){const d=ARMY[u.type],p=state.provinces.find(p=>p.id===u.province),upgrade=armyUpgrade(n,u);html+=`<div class="card regiment-card">${militaryPortrait(u.type)}<div class="regiment-info">${button((armySelection.includes(u.id)?'✓ ':'')+nameOf(u.type),'selectRegiment',{id:u.id},false,armySelection.includes(u.id))}${medalBadge(regimentMedals(u))}<p>${esc(p?.name??u.province)} · Health ${u.hp}% · Experience ${u.experience??0}${nextMedalAt(u.experience)?' (next medal at '+nextMedalAt(u.experience)+')':''}</p><p>Fire ${d.firepower} · Melee ${d.melee} · Defence ${d.defence} · Range ${d.range} · Move ${d.move}</p><p>${u.order?esc(u.order.job==='upgradeTown'?'Town upgrade':u.order.job)+(u.order.province?' → '+esc(state.provinces.find(p=>p.id===u.order.province)?.name??u.order.province):''):u.defending?'Defending':'Available'}</p>${upgrade?button('Upgrade to '+nameOf(upgrade.type)+' ('+Object.entries(upgrade.goods).map(([g,q])=>q+' '+nameOf(g)).join(', ')+')','upgradeArmy',{unit:u.id}):''}${button('Show garrison','focusTile',{id:p.town})}${u.order?button('Cancel order','cancelArmy',{id:u.id}):''}</div></div>`;}
@@ -553,7 +557,8 @@ document.addEventListener('click',e=>{if(pointerStartedOnMap&&e.detail>0){pointe
  case 'tradeBid':issue({type:'tradeOrder',...a});break;
  case 'tradeSell':issue({type:'tradeOrder',good:a.good,quantity:a.value});break;
  case 'selectShip':civilian=null;armySelection=[];armyPlanning=false;armyOrderSelected=false;fleetSelection=fleetSelection.includes(a.id)?fleetSelection.filter(id=>id!==a.id):[...fleetSelection,a.id];wakeSelection();renderSelection();renderPanel();break;
- case 'armyDetails':openPanel('army');break;
+ case 'armyDetails':{const provinces=new Set(state.armies.filter(u=>armySelection.includes(u.id)).map(u=>u.province));openPanel('army',{rosterProvince:provinces.size===1?[...provinces][0]:null});break;}
+ case 'armyRosterAll':armyRosterProvince=null;renderPanel();break;
  case 'deselectArmy':armyPlanning=false;armyOrderSelected=false;armySelection=[];renderSelection();map.draw();break;
  case 'planArmy':closePanel();civilian=null;fleetSelection=[];fleetPlanning=false;armyPlanning=true;armyOrderSelected=false;renderSelection();map.draw();break;
  case 'rescindArmyOrders':issue({type:'army',units:armySelection,job:'cancel'});armyOrderSelected=false;armyPlanning=true;renderSelection();map.draw();break;
