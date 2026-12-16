@@ -8,10 +8,18 @@ import {minorShades} from './minor-shades.mjs';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function countryName(s,id){return (s.nations[id]?.name??s.minors?.[id]?.name??id).replace(/^./,c=>c.toUpperCase());}
 export function independentNewWorld(s,id){return !s.nations[id]&&s.provinces.some(p=>p.owner===id&&!p.old)&&!s.provinces.some(p=>p.owner===id&&p.old);}
+// Paddy, 16 December 2026: "On the diplomacy map we should see all of nations we
+// have vision on their capital". A country whose capital we can see (and which still
+// holds it) is drawn whole; other land appears only where the player has seen it.
+export function diplomacyShownTiles(s){
+ const ix=new Map(s.tiles.map(t=>[t.id,t])),whole=new Set();
+ for(const [id,c] of [...Object.entries(s.nations),...Object.entries(s.minors??{})]){const t=ix.get(c?.capital);if(t&&t.owner===id&&visible(s,s.player,t))whole.add(id);}
+ return new Set(s.tiles.filter(t=>visible(s,s.player,t)||whole.has(t.owner)).map(t=>t.id));
+}
 export function diplomacyMap(s,selected,options={}){
- const groups=new Map(),countries=diplomaticCountries(s),greys=minorShades(s);
+ const groups=new Map(),countries=diplomaticCountries(s),greys=minorShades(s),shown=diplomacyShownTiles(s);
  for(const t of s.tiles){
-  if(!visible(s,s.player,t))continue;const group=groups.get(t.owner)??{paths:[],tiles:[],edges:new Map()},x=(t.x+(t.y%2)*.5)*10,y=t.y*Math.sqrt(3)*5;
+  if(!shown.has(t.id))continue;const group=groups.get(t.owner)??{paths:[],tiles:[],edges:new Map()},x=(t.x+(t.y%2)*.5)*10,y=t.y*Math.sqrt(3)*5;
   const points=Array.from({length:6},(_,i)=>{const a=(i*60-30)*Math.PI/180;return [(x+Math.cos(a)*10/Math.sqrt(3)).toFixed(3),(y+Math.sin(a)*10/Math.sqrt(3)).toFixed(3)].join(',');});
   group.paths.push('M'+points.join('L')+'Z');
   for(let i=0;i<6;i++){const a=points[i],b=points[(i+1)%6],key=[a,b].sort().join('|');if(group.edges.has(key))group.edges.delete(key);else group.edges.set(key,'M'+a+'L'+b);}
