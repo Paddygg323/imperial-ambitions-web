@@ -6,7 +6,7 @@ import {aiPolicy} from './ai-policy.mjs';
 import {newWorldHint} from './ai-new-world-trade.mjs';
 // Rebuild campaign policy, not a recovered original AI algorithm. Targets use
 // public borders/territory and own readiness; no hidden enemy regiments.
-import {campaignLine,siegePlan,siegeReady} from './ai-siege.mjs';
+import {campaignLine,siegePlan,siegeReady,siegeGunsReady} from './ai-siege.mjs';
 import {provinceAdjacency} from './world.mjs';
 import {atWar} from './diplomacy.mjs';
 import {ARMY,SHIPS} from './rules.mjs';
@@ -36,9 +36,12 @@ export function campaignObjective(s,id){
  // Paddy, 12 December 2026: "They will make no progress on amsterdam as they dont have
  // horse artillary". Without any guns a fortified European target cannot fall, so an
  // enemy colony beside one of ours comes first.
- const guns=s.armies.some(u=>u.owner===id&&u.hp>0&&ARMY[u.type]?.category>=8);
+ // Paddy, 16 December 2026: "why isnt spain attacking in the new world? The reason for
+ // the war was that they shared a new world border with holland. Taking a capital is
+ // ideal but without horse artillary its not an option". One gun is not a siege: a
+ // fortified target counts only once the power holds the guns its siege rule needs.
  const hostileColony=ranked(border.filter(p=>!p.old&&eligible(p)&&atWar(s,id,militaryController(s,p))))[0];
- const breachable=p=>guns||!(p.fort>0)||!hostileColony;
+ const breachable=p=>!(p.fort>0)||!hostileColony||siegeGunsReady(s,id,p);
  const hostileEurope=ranked(border.filter(p=>p.old&&atWarWith(p)))[0];if(hostileEurope&&breachable(hostileEurope))return hostileEurope;
  const hostile=ranked(border.filter(p=>eligible(p)&&atWar(s,id,militaryController(s,p))))[0];if(hostile&&breachable(hostile))return hostile;
  if(hostileColony)return hostileColony;

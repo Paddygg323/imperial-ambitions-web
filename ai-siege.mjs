@@ -29,6 +29,11 @@ export function siegeReady(units,fort=0,line=4){
  if(!fort)return true;
  return ds.filter(d=>reaches(d,fort)).length>=gunsFor(fort)&&ds.some(isSiegeFirearm);
 }
+// Enough living mobile guns that reach this fort for the siege rule above.
+export function siegeGunsReady(s,id,p){
+ const fort=p?.fort??0;if(!fort)return true;
+ return s.armies.filter(u=>u.owner===id&&u.hp>0&&reaches(ARMY[u.type],fort)).length>=gunsFor(fort);
+}
 export function siegePlan(s,id,p){
  const fort=p?.fort??0,n=s.nations[id];
  // Before any mobile gun is known a fort cannot be taken: recruit none for it.
