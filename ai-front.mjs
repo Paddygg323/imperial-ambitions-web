@@ -39,7 +39,8 @@ export function defenceNeeds(s,id,{war=true,ignore=null}={}){
  const front=new Set(owned.filter(p=>enemies(p.id).length).map(p=>p.id));
  const out=new Map();
  for(const p of owned){
-  const threat=enemies(p.id).filter(q=>q.id!==ignore).reduce((n,q)=>n+TENT_ESTIMATE[garrisonClue(s,id,q,adj)??0],0);
+  // An enemy town still unexplored shows no tents: allow for one.
+  const threat=enemies(p.id).filter(q=>q.id!==ignore).reduce((n,q)=>n+TENT_ESTIMATE[garrisonClue(s,id,q,adj)??1],0);
   // Our provinces behind this one that no enemy touches yet: losing it opens new borders.
   const gateway=[...(adj[p.id]??[])].filter(x=>{const q=ix.get(x);return q&&militaryController(s,q)===id&&!front.has(x);}).length;
   const importance=1+(p.id===capital?2:0)+(adj[capital]?.has(p.id)?.5:0)+.25*Math.min(4,gateway)+.25*Math.min(4,provinceWorth(s,id,p));

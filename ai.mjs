@@ -23,12 +23,13 @@ import {researchBudget,aiResearchFunding,AI_RESEARCH_POLICY} from './ai-research
 import {aiTemperament,conservativeIncome,incomeEstablished} from './ai-temperament.mjs';
 import {TRADE_GOODS,INITIAL_PRICES} from './trade.mjs';
 import {garrisonReserve} from './ai-military.mjs';
+import {fortOrder,fortReserve} from './ai-forts.mjs';
 import {aiPolicy} from './ai-policy.mjs';
 import {aiFoodRoom,workerFoodRoom} from './ai-food.mjs';
 import {constructionTargets,wantsIron,overpriced,processingPays,rawOutputs} from './ai-iron-economy.mjs';
 import {timberPurchaseTarget,lumberTraders,ownTimberLeft,TIMBER_POLICY} from './ai-timber-strategy.mjs';
 
-function supplyReserve(s,id){const r=garrisonReserve(s,id);for(const [g,q] of Object.entries(workforceLuxuryTargets(s,id,transport(s,id))))r[g]=Math.max(r[g]??0,2*q);for(const extra of [merchantReserve(s,id),armyUpgradeReserve(s,id)])for(const [g,q] of Object.entries(extra))r[g]=Math.max(r[g]??0,q);return r;}
+function supplyReserve(s,id){const r=garrisonReserve(s,id);for(const [g,q] of Object.entries(workforceLuxuryTargets(s,id,transport(s,id))))r[g]=Math.max(r[g]??0,2*q);for(const extra of [merchantReserve(s,id),armyUpgradeReserve(s,id),fortReserve(s,id)])for(const [g,q] of Object.entries(extra))r[g]=Math.max(r[g]??0,q);return r;}
 export function planEconomy(original,id,apply){
  const p=aiPolicy(original,id);
  const computer=!isHuman(original,id);
@@ -249,7 +250,10 @@ export function planEconomy(original,id,apply){
  for(const unit of ready.filter(c=>c.type==='engineer')){
   const {order,portReserve:goods}=infrastructurePlan(s,id,unit,score,computer&&rank,ironCritical&&!spare(5),fishPort);
   if(goods&&order?.job!=='port')portReserve=goods;
-  if(order)act(order);
+  // An engineer with no transport work fortifies key, resource-rich provinces (ai-forts.mjs),
+  // leaving the goods the army and a mine's port still need.
+  const fort=order?null:fortOrder(s,id,unit,{...garrisonReserve(s,id),...(portReserve??{})});
+  if(order)act(order);else if(fort)act(fort);
  }
  for(const unit of ready){
   const owned=s.tiles.filter(t=>t.owner===id);

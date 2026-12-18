@@ -249,9 +249,7 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
   // Paddy, 18 December 2026: a foreign province beside ours shows 0-3 small tents in
   // its owner's colour, a clue to its garrison (garrison-clue.mjs), never a roster.
   if(scale>=20){const adj=cachedAdjacency(s);for(const p of s.provinces){
-   const tents=garrisonClue(s,s.player,p,adj);if(!tents)continue;let town=ix.get(p.town);
-   // A town still in the mist: show the clue on the province's nearest land we can see.
-   if(town&&!visible(s,s.player,town))town=s.tiles.filter(t=>t.province===p.id&&visible(s,s.player,t)).sort((a,b)=>Math.hypot(a.x-town.x,a.y-town.y)-Math.hypot(b.x-town.x,b.y-town.y))[0];if(!town)continue;
+   const tents=garrisonClue(s,s.player,p,adj);if(!tents)continue;const town=ix.get(p.town);if(!town)continue;
    const c=screen(town),size=Math.min(12,scale*.2),x0=c.x-(scale>=26?Math.max(46,scale*.85):scale*.85),y=c.y+(scale>=26?Math.max(42,scale*.78):scale*.78)-6;if(x0<-60||x0>w+60||y<-60||y>h+60)continue;
    const owner=militaryController(s,p),color=s.nations[owner]?.color??'#a89f86';
    for(let i=0;i<tents;i++)drawTent(ctx,x0+(i-(tents-1)/2)*size*1.25,y,size,color,null);
