@@ -45,7 +45,7 @@ export function createMultiplayer({onView,onLeave,onBusy,onOrder,error:showError
   if(busy)throw Error('Wait for your last order to be saved.');
   if(!view)throw Error('Reconnect to the campaign first.');
   if(credentials.pending)throw Error('Reconnect to confirm your last order first.');
-  const envelope={sequence:view.sequence+1,requestId:crypto.randomUUID(),turn:view.turn,action};credentials.pending=envelope;save();setBusy(true);
+  const envelope={sequence:view.sequence+1,requestId:crypto.randomUUID?.()??hex(16),turn:view.turn,action};credentials.pending=envelope;save();setBusy(true);
   try{
    const next=await fetchRoom('POST','',envelope);delete credentials.pending;save();apply(next);return next;
   }catch(e){
