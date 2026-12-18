@@ -74,7 +74,7 @@ export function createMultiplayer({onView,onLeave,onBusy,onOrder,error:showError
  }
  function statusList(){
   const editing=view.phase==='lobby'&&view.host===view.nation&&online&&!credentials?.pending;
-  return `<ul class="multiplayer-players">${view.players.map(p=>`<li><i style="background:${NATIONS.find(n=>n[0]===p.nation)?.[2]}"></i><strong>${esc(p.name)}</strong><span>${nameOf(p.nation)}</span><small>${!p.alive?'Eliminated':view.phase==='lobby'?(p.nation===view.host?'Host':'Joined'):view.phase==='planning'?(p.ready?'Orders submitted':'Planning'):(p.nation===view.nation?'You':'Connected to campaign')}</small>${p.handicap?(editing?handicapForm(p):`<p class="multiplayer-handicap-text">Handicap: ${esc(playerHandicapText(p.handicap))}</p>`):''}</li>`).join('')}</ul>`;
+  return `<ul class="multiplayer-players">${view.players.map(p=>`<li><i style="background:${NATIONS.find(n=>n[0]===p.nation)?.[2]}"></i><strong>${esc(p.name)}</strong><span>${nameOf(p.nation)}</span><small>${!p.alive?'Eliminated':p.resigned?'Computer (resigned)':view.phase==='lobby'?(p.nation===view.host?'Host':'Joined'):view.phase==='planning'?(p.ready?'Orders submitted':'Planning'):(p.nation===view.nation?'You':'Connected to campaign')}</small>${p.handicap?(editing?handicapForm(p):`<p class="multiplayer-handicap-text">Handicap: ${esc(playerHandicapText(p.handicap))}</p>`):''}</li>`).join('')}</ul>`;
  }
  let handicapFocus=null;
  async function changeHandicap(e){
@@ -93,7 +93,7 @@ export function createMultiplayer({onView,onLeave,onBusy,onOrder,error:showError
  function destroyBattle(){battle?.destroy();battle=null;battleId=null;}
  function paint(){
   document.body.classList.toggle('online-game',!!view);
-  const me=view?.players.find(p=>p.nation===view.nation),waiting=view&&(view.phase!=='planning'||me.ready||!me.alive||!online||credentials?.pending);
+  const me=view?.players.find(p=>p.nation===view.nation),waiting=view&&(view.phase!=='planning'||me.ready||me.resigned||!me.alive||!online||credentials?.pending);
   strip.hidden=!view;strip.innerHTML=view?`<span><b>${esc(me.name)} · ${nameOf(view.nation)}</b> <small>Room ${view.code} · ${captions[view.phase]}${busy?' · Saving…':online?' · Saved online':' · Offline'}</small></span>${button('Room','room')}`:'';
   if(!waiting&&!lobbyOpen){if(overlay.open)overlay.close();destroyBattle();visibleKey='';return;}
   if(!overlay.open)overlay.showModal();
@@ -116,7 +116,7 @@ export function createMultiplayer({onView,onLeave,onBusy,onOrder,error:showError
   }
   destroyBattle();
   // Avoid destroying focused form inputs while polling an unchanged lobby.
-  const key=JSON.stringify([view?.revision,lobbyOpen,online,error,busy]);if(key===visibleKey)return;visibleKey=key;
+  const key=JSON.stringify([view?.revision,lobbyOpen,online,error,busy,confirmHandOver]);if(key===visibleKey)return;visibleKey=key;
   const header=`<header><p>Imperial Ambitions</p><h1>${view?captions[view.phase]:'Play together'}</h1>${view?`<p class="multiplayer-code">Room <strong>${view.code}</strong></p>`:''}</header>`;
   let body='';
   if(!view){
@@ -125,7 +125,8 @@ export function createMultiplayer({onView,onLeave,onBusy,onOrder,error:showError
    body=statusList();
    if(!online||credentials.pending)body+=`<p role="status">${esc(error||'Confirming your last saved order…')}</p>${button('Reconnect','reconnect')}`;
    else if(view.phase==='lobby')body+=`<p>Share the room code with your players. Everyone chooses their own nation before the host starts.</p><p class="multiplayer-handicap-note">${view.host===view.nation?'Give each player their own starting balance, tech and resources. They apply once at the start, on top of the shared Normal rules; computer nations are unchanged.':'The host sets each player’s starting balance, tech and resources.'}</p>${view.host===view.nation?button('Start campaign','start',view.players.length<2?'disabled':''):'<p class="multiplayer-wait">Waiting for the host to start…</p>'}`;
-   else if(lobbyOpen)body+=button('Return to campaign','close');
+   else if(me.resigned)body+=`<p>The computer now plays ${esc(nameOf(view.nation))} for the rest of the campaign. The other players carry on; you can leave this screen.</p>`;
+   else if(lobbyOpen)body+=button('Return to campaign','close')+handOverControls(me);
    else if(view.phase==='planning')body+=me.alive?`<p class="multiplayer-wait">Your orders are saved. Waiting for the remaining players.</p>${button('Change my orders','unready')}`:'<p>Your nation has been eliminated. The other players can continue.</p>';
    else if(view.phase==='diplomacy'){
     for(const [i,d] of view.decisions.entries())body+=`<section class="multiplayer-decision"><h2>${esc(d.title)}</h2><p>${esc(d.text)}</p><div>${button('Accept','decision',`data-index="${i}" data-accept="true"`)}${button('Decline','decision',`data-index="${i}" data-accept="false"`)}</div></section>`;
@@ -135,12 +136,25 @@ export function createMultiplayer({onView,onLeave,onBusy,onOrder,error:showError
     if(!view.offers.length)body+='<p class="multiplayer-wait">Waiting for the other trade decisions. Favoured buyers get first refusal on shared stock.</p>';
    }else if(view.phase==='battles')body+='<p class="multiplayer-wait">Your battles are complete. Waiting for the other armies…</p>';
    else body+=`<p>${view.game?.winner?esc(nameOf(view.game.winner))+' wins the campaign.':'The campaign has ended.'}</p>`;
-   body+=`<footer>${button('Leave screen · keep my seat','leave')}<small>Your seat stays yours. Return with this browser to rejoin.</small></footer>`;
+   body+=me?.resigned?`<footer>${button('Leave screen','leave')}</footer>`:`<footer>${button('Leave screen · keep my seat','leave')}<small>Your seat stays yours. Return with this browser to rejoin.</small></footer>`;
   }
   overlay.innerHTML=`<article class="multiplayer-scroll">${header}${body}${error&&!view?`<p role="alert">${esc(error)}</p>`:''}</article>`;
   overlay.querySelectorAll('button,input,select').forEach(el=>{if(busy)el.disabled=true;});
   // Saving a handicap re-renders the lobby; keep keyboard focus on that field.
   if(handicapFocus&&!busy&&(!document.activeElement||document.activeElement===document.body||!overlay.contains(document.activeElement)))overlay.querySelector(`[data-handicap="${handicapFocus[0]}"] [name="${handicapFocus[1]}"]`)?.focus();
+ }
+ // Paddy, 18 December 2026: a player who has to leave resigns, and the computer plays
+ // their nation; the host can do the same for an absent player so the room is not stuck.
+ // Shown only when the room server supports it.
+ let confirmHandOver=null;
+ function handOverControls(me){
+  if(!view.canResign||view.phase==='lobby'||view.phase==='finished'||!me.alive)return '';
+  if(confirmHandOver){
+   const target=view.players.find(p=>p.nation===confirmHandOver),self=confirmHandOver===view.nation;
+   return `<section class="multiplayer-decision"><h2>${self?'Resign and hand '+esc(nameOf(view.nation))+' to the computer?':'Hand '+esc(target.name)+'’s '+esc(nameOf(target.nation))+' to the computer?'}</h2><p>${self?'The computer plays your nation for the rest of the campaign. You cannot take it back.':'Use this only when that player has left. The computer plays their nation for the rest of the campaign; they cannot take it back.'}</p><div>${button(self?'Yes, resign':'Yes, hand it over','handOver',`data-nation="${esc(confirmHandOver)}"`)}${button('Cancel','handOverCancel')}</div></section>`;
+  }
+  const others=view.host===view.nation?view.players.filter(p=>p.nation!==view.nation&&p.alive&&!p.resigned):[];
+  return `<section class="multiplayer-decision multiplayer-handover"><h2>Leaving the campaign</h2><div>${button('Resign · the computer plays my nation','handOverAsk',`data-nation="${esc(view.nation)}"`)}${others.map(p=>button('Hand '+esc(p.name)+'’s '+esc(nameOf(p.nation))+' to the computer','handOverAsk',`data-nation="${esc(p.nation)}"`)).join('')}</div></section>`;
  }
  async function join(create){
   const form=overlay.querySelector('form');if(!form.reportValidity())return;
@@ -160,6 +174,9 @@ export function createMultiplayer({onView,onLeave,onBusy,onOrder,error:showError
    if(a==='close'){lobbyOpen=false;paint();return;}
    if(a==='reconnect'||a==='rejoin'){lobbyOpen=false;await reconnect();return;}
    if(a==='leave'){clearTimeout(timer);view=null;lobbyOpen=false;destroyBattle();overlay.close();strip.hidden=true;document.body.classList.remove('online-game');onLeave();return;}
+   if(a==='handOverAsk'){confirmHandOver=b.dataset.nation;paint();return;}
+   if(a==='handOverCancel'){confirmHandOver=null;paint();return;}
+   if(a==='handOver'){const target=b.dataset.nation;confirmHandOver=null;await send(target===view.nation?{type:'resign'}:{type:'handOver',nation:target});lobbyOpen=false;paint();return;}
    if(a==='start')await send({type:'start'});
    if(a==='unready')await send({type:'ready',ready:false});
    if(a==='battleDone')await send({type:'battleDone',id:view.battle.id});

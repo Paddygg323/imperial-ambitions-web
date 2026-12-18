@@ -11,7 +11,27 @@ import {resourceConnection} from './resource-connection.mjs';
 // Converts the live map, not delivered goods, into original transport potential.
 // Networks must be supplied in their persisted current order with audited danger flags;
 // older campaigns cannot reconstruct that order from tile coordinates alone.
+// Turn planning asks for the same potential dozens of times on an unchanged map
+// (a late five-player online turn spent 1.9 of its 2.8 seconds here). Results are
+// memoized on every input the calculation reads and returned as fresh copies.
+const memo=new Map(),MEMO_SIZE=12;
+function potentialKey(s,nation,networks){
+ const minor=!s.nations[nation]&&s.minors?.[nation],n=s.nations[nation]??minor;
+ const parts=[nation,JSON.stringify(networks),n?.capital,minor?Object.values(s.nations).map(x=>x.known.join(',')).join(';'):[has(n,'45'),has(n,'66'),(n?.prospected??[]).join(',')].join('/'),
+  [...Object.values(s.nations),...Object.values(s.minors??{})].map(x=>x.capital).join(','),
+  s.transportLinks===undefined?'-':JSON.stringify(s.transportLinks),s.provinces.map(p=>p.id).join(',')];
+ let tiles='';for(const t of s.tiles)tiles+=t.id+(t.owner??'')+'|'+(t.province??'')+'|'+(t.river?1:0)+(t.townLevel??0)+(t.resource??'')+'|'+t.terrain+(t.prospected?1:0)+(t.level??0)+(t.road?1:0)+(t.rail?1:0)+(t.port?1:0)+';';
+ parts.push(tiles);return parts.join('#');
+}
 export function campaignTransportPotential(s,nation,{networks}={}){
+ if(!Array.isArray(networks))return computeTransportPotential(s,nation,{networks});
+ const key=potentialKey(s,nation,networks);
+ if(memo.has(key)){const hit=memo.get(key);memo.delete(key);memo.set(key,hit);return structuredClone(hit);}
+ const result=computeTransportPotential(s,nation,{networks});
+ memo.set(key,structuredClone(result));if(memo.size>MEMO_SIZE)memo.delete(memo.keys().next().value);
+ return result;
+}
+function computeTransportPotential(s,nation,{networks}={}){
  const minor=!s.nations[nation]&&s.minors?.[nation];
  const n=s.nations[nation]??(minor?{...minor,known:[...new Set(Object.values(s.nations).flatMap(n=>n.known))]}:null);if(!n||!Array.isArray(networks))throw Error('Country and recorded transport networks required');
  const ix=worldIndex(s),width=108,height=60,index=id=>{const [x,y]=id.split(',').map(Number);return y*width+x;};
