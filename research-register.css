@@ -64,3 +64,7 @@
  #panelBody .research-catalogue .research-categories button{min-height:40px;font-size:12px}
  #panelBody .research-register .research-entry-actions button,#panelBody .research-register .research-entry-actions summary{min-height:36px}
 }
+/* Playtest 18 Dec 2026: the council's 62px min-width kept icons wider than this 36px column,
+   so they covered the first letters of technology names. */
+#panelBody .research-register .research-entry .research-art{min-width:36px;overflow:hidden}
+#panelBody .research-register .research-entry .research-art .commodity-portrait{width:36px;height:36px;flex-basis:36px}

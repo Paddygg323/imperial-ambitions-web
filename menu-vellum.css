@@ -35,3 +35,7 @@ dialog.shortfall-notice button{min-height:40px;min-width:88px;background:#f1e2bb
 .medal-badge{display:inline-flex;gap:3px;align-items:center;vertical-align:middle;margin-inline-start:6px}
 .medal-pip{width:12px;height:12px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff1b8,#d9a93a 55%,#8a5f14);box-shadow:0 0 0 1px #5b3d0c,0 1px 1px rgba(0,0,0,.35)}
 .battle-roster .medal-badge{display:flex;justify-content:center;margin:2px 0 0}
+/* Playtest 18 Dec 2026: the materials drawer kept its navy enamel while the rule above
+   turned its quantities and names to dark ink, so only the icons could be read. Match the vellum cabinet. */
+#commandCabinet .cabinet-resources{background:var(--craft-vellum);background-size:640px;border-top:1px solid #a38a56}
+#commandCabinet .cabinet-resources :is(summary,b,small,h3){color:var(--craft-ink)}

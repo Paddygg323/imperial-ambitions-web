@@ -30,8 +30,10 @@ export function setTradeOrder(state,id,{good,bid,quantity}){
  if(quantity!==undefined){
   if(!Number.isInteger(quantity)||quantity<0||quantity>999)throw Error('Invalid sale quantity');
   if(quantity&&order.bids.includes(good))throw Error('Remove the buy bid before offering this commodity');
-  if(quantity>productionBudget(n).stock[good])throw Error('These goods are reserved for manufacturing or absent');
-  if(quantity>transport(state,id).cargoFree)throw Error('Sale offer exceeds available merchant cargo');
+  // Lowering or cancelling a standing offer is always allowed, even after stock has fallen.
+  const raising=quantity>(order.offers[good]??0);
+  if(raising&&quantity>productionBudget(n).stock[good])throw Error('These goods are reserved for manufacturing or absent');
+  if(raising&&quantity>transport(state,id).cargoFree)throw Error('Sale offer exceeds available merchant cargo');
   order.offers[good]=quantity;
  }
  n.orders.trade=order;

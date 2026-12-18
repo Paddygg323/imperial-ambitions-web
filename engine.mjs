@@ -57,7 +57,7 @@ import {checkCampaignVictory} from './victory.mjs';
 import {setTradePolicy,TRADE_POLICIES,orderDeclaration,issueDeclarations,officeCost,openDiplomaticOffices} from './diplomacy.mjs';
 import {orderPeace,issuePeaceOffers,queueComputerPeaceOffers} from './peace-offers.mjs';
 import {answerIncomingPeace} from './incoming-peace.mjs';
-import {NATIONS,GOODS,TECHS,RECIPES,WORKERS,CONSTRUCTION,DEVELOPMENT_COST,ARMY,SHIPS,CIVILIANS,TRAINING,unitAvailable,has,maxDevelopment,researchSlots,availableTech} from './rules.mjs';
+import {NATIONS,GOODS,TECHS,RECIPES,WORKERS,CONSTRUCTION,DEVELOPMENT_COST,ARMY,SHIPS,CIVILIANS,TRAINING,unitAvailable,has,maxDevelopment,researchSlots,availableTech,nameOf} from './rules.mjs';
 import {migrateHistoricalRivers,worldIndex,nearby,coast,neighbourIds,visible,prospected} from './world.mjs';
 import {emptyGoods,transport,labour,productionBudget,deliver,feed,population} from './economy.mjs';
 import {foodOutlook,foodWarningText} from './food-outlook.mjs';
@@ -82,7 +82,7 @@ function rng(s){s.seed=(Math.imul(s.seed,1664525)+1013904223)>>>0;return s.seed/
 function worker(s,type='peasant'){return {id:nextId(s,'w'),type,fit:true,diet:s.sequence%2?'grain':'meat'};}
 function pay(n,goods={},cash=0){
  requireRule(spendableCash(n)>=cash,'Not enough cash');
- const budget=productionBudget(n);for(const [g,q] of Object.entries(goods))requireRule(budget.stock[g]>=q,'Not enough unallocated '+g);
+ const budget=productionBudget(n);for(const [g,q] of Object.entries(goods))requireRule(budget.stock[g]>=q,`Not enough ${nameOf(g)}: ${q} needed, ${Math.max(0,budget.stock[g]??0)} unallocated`);
  for(const [g,q] of Object.entries(goods))n.stock[g]-=q;n.cash-=cash;
 }
 function enlist(n,cost){

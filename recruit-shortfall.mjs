@@ -28,6 +28,8 @@ function lacks(n,cost){
   if(eligible.length<count)lacking.push(nameOf(type)+': need '+count+', have '+eligible.length);
   else labourNeeded+=eligible.slice(0,count).reduce((sum,w)=>sum+(w.fit?WORKERS[w.type].labour:0),0);
  }
- if(labourNeeded>budget.remaining)lacking.push('Free labour: need '+labourNeeded+', have '+Math.max(0,budget.remaining)+'; reduce a workshop order first');
+ // Playtest 18 Dec 2026: with labour already over-committed (an unfit or lost worker) this
+ // read "need 0, have 0"; say how far the workshop orders are over instead.
+ if(labourNeeded>budget.remaining)lacking.push(budget.remaining<0&&!labourNeeded?'Free labour: workshop orders already use '+(-budget.remaining)+' more labour than you have; reduce a workshop order first':'Free labour: need '+labourNeeded+', have '+Math.max(0,budget.remaining)+'; reduce a workshop order first');
  return lacking;
 }

@@ -53,7 +53,7 @@ import {battleMode,setBattleMode} from './battle-preference.mjs';
 import {mountBattle} from './battle-view.mjs';
 import {provinceBattleScenery} from './battle-scenery.mjs';
 import {createGame,command,beginTurn,resolveTurn,transport,labour,productionBudget,population,saveGame,loadGame} from './engine.mjs';
-import {TECHS,RECIPES,TERRAIN,WORKERS,TRAINING,ARMY,SHIPS,CIVILIANS,GOODS,nameOf,availableTech,goalPath,researchSlots,unitAvailable,maxDevelopment} from './rules.mjs';
+import {TECHS,RECIPES,TERRAIN,WORKERS,TRAINING,ARMY,SHIPS,CIVILIANS,GOODS,nameOf,availableTech,goalPath,researchSlots,unitAvailable,maxDevelopment,DEVELOPMENT_COST,CONSTRUCTION} from './rules.mjs';
 import {fundingStep,estimatedResearchTurns} from './research.mjs';
 import {medalBadge,nextMedalAt} from './medal-badge.mjs';
 import {regimentMedals} from './army-experience.mjs';
@@ -250,8 +250,9 @@ function render(){
  $('endTurn').disabled=!!state.outcome;
  const attention=researchAttention(nation()),researchButton=document.querySelector('#navigation [data-panel=research]');researchButton.classList.toggle('needs-attention',!!(attention.idle||attention.unfunded));researchButton.title=attention.idle?`${attention.idle} idle research slots`:attention.unfunded?'Research needs funding':'Research';
  const n=nation(),network=transport(state,state.player),food=network.incoming.grain+network.incoming.meat+network.incoming.fish;
+ const fed=foodSupplyHealthy(n,network),covered=!fed&&!foodWarningText(foodOutlook(state,state.player),10);
  $('heading').textContent=`${n.name} · ${state.year}${state.outcome?' · '+nameOf(state.outcome.status):''}`;
- $('summary').innerHTML=`<b>$${n.cash.toLocaleString()}</b><span><i class="summary-glyph" aria-hidden="true">♟</i>${n.workers.length} workers · ${labour(n)} labour</span><span class="${!foodSupplyHealthy(n,network)?'bad':'good'}"><i class="summary-glyph" aria-hidden="true">♧</i>Food ${food} / ${population(state,state.player)}${foodSupplyHealthy(n,network)?'':' (supply shortfall)'}</span>`;
+ $('summary').innerHTML=`<b>$${n.cash.toLocaleString()}</b><span><i class="summary-glyph" aria-hidden="true">♟</i>${n.workers.length} workers · ${labour(n)} labour</span><span class="${fed?'good':covered?'':'bad'}"><i class="summary-glyph" aria-hidden="true">♧</i>Food ${food} / ${population(state,state.player)}${fed?'':covered?' (drawing on stores)':' (supply shortfall)'}</span>`;
  map.draw();renderSelection();if(currentPanel)renderPanel();syncCampaignBattle();
 }
 function renderSelection(){
@@ -290,14 +291,18 @@ function renderSelection(){
    else {const price=landPurchaseQuote(state,state.player,t);html+=`<p>Purchase price $${price.toLocaleString()} &middot; 1 turn. The tile stays part of ${esc(nameOf(t.owner))}.</p>`+button(`Buy land for $${price.toLocaleString()}`,'civilian',{job:'purchase',tile:t.id},price>spendableCash(n));}
   }
   if(!u.order&&canDeployCivilian(state,state.player,u,t)){html+='<div class="actions">'+button(u.type==='explorer'?'Deploy and explore':'Deploy','civilian',{job:'move',tile:t.id});
-   if(u.type==='builder'&&canDevelopLand(state,state.player,t))html+=button('Develop → '+(t.level+1),'civilian',{job:'develop',tile:t.id},!searched||!t.resource||t.level>=maxDevelopment(n,t));
+   // Show what an order costs on the button, as town upgrades and rail already do.
+   if(u.type==='builder'&&canDevelopLand(state,state.player,t)){const cost=DEVELOPMENT_COST[t.level+1],capped=searched&&t.resource&&t.level>=maxDevelopment(n,t);
+    html+=button('Develop → '+(t.level+1)+(cost?` · ${cost} lumber + ${cost} cast iron`:''),'civilian',{job:'develop',tile:t.id},!searched||!t.resource||capped);
+    if(capped)html+=`<p class="order-hint">${t.level>=DEVELOPMENT_COST.length-1?'This tile is fully developed.':'Research is needed for level '+(t.level+1)+'.'}</p>`;}
    if(u.type==='builder'&&canDevelopLand(state,state.player,t)&&p.town===t.id){
     try{townUpgrade(state,state.player,u,t);html+=button('Upgrade town · 2 lumber + 2 cast iron · 2 turns','civilian',{job:'upgradeTown',tile:t.id});}
     catch(e){html+=`<p>${esc(e.message)}</p>`;}
    }
    if(u.type==='engineer'&&canBuildForeignInfrastructure(state,state.player,t)){
     const adjacent=neighbourIds(state.tiles.find(q=>q.id===u.tile)).includes(t.id);
-    html+=button(`Build road · ${transportConstructionTurns(t)} turn${transportConstructionTurns(t)===1?'':'s'}`,'civilian',{job:'road',tile:t.id},!adjacent||!!transportLink(state,state.tiles.find(q=>q.id===u.tile),t))+button('Build port','civilian',{job:'port',tile:t.id},t.port||u.tile!==t.id||!canBuildPort(state,t));
+    const roadCost=Object.entries(CONSTRUCTION[19]?.goods??{}).map(([g,q])=>q+' '+nameOf(g).toLowerCase()).join(' + ');
+    html+=button(`Build road · ${roadCost?roadCost+' · ':''}${transportConstructionTurns(t)} turn${transportConstructionTurns(t)===1?'':'s'}`,'civilian',{job:'road',tile:t.id},!adjacent||!!transportLink(state,state.tiles.find(q=>q.id===u.tile),t))+button('Build port','civilian',{job:'port',tile:t.id},t.port||u.tile!==t.id||!canBuildPort(state,t));
     if(!adjacent)html+='<p class="order-hint">Roads extend from the engineer to a neighbouring tile. Select a tile next to the engineer, or deploy closer first.</p>';
    }
    if(u.type==='engineer'&&t.owner===state.player&&p.town===t.id){

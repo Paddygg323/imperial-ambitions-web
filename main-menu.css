@@ -68,3 +68,5 @@ html[data-loading] #mainMenu{visibility:hidden}
 #mainMenu .hc-choices--5{display:grid;grid-template-columns:repeat(5,1fr)}
 @media(max-width:560px){#mainMenu .hc-choices--5{grid-template-columns:repeat(3,1fr)}}
 @media(max-height:520px){#mainMenu .hc-footer{padding-top:6px}#mainMenu .hc-explain{max-height:3em;font-size:13px;line-height:1.5;margin-bottom:6px}#mainMenu .hc-actions button{min-height:42px;font-size:16px}}
+/* Playtest 18 Dec 2026: hovering an unchosen nation turned it navy with dark ink, unreadable. */
+#mainMenu .title-nations button:not(:disabled):not([aria-pressed=true]):hover{background:#f1e2bb;border-color:#7d5a28;color:#342716}
