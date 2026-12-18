@@ -5,7 +5,8 @@ import {aiTemperament} from './ai-temperament.mjs';
 import {aiPolicy} from './ai-policy.mjs';
 import {newWorldHint} from './ai-new-world-trade.mjs';
 // Rebuild campaign policy, not a recovered original AI algorithm. Targets use
-// public borders/territory and own readiness; no hidden enemy regiments.
+// public borders/territory, own readiness and the tent clues a player sees beside
+// its borders (garrison-clue.mjs); no hidden enemy rosters.
 import {campaignLine,siegePlan,siegeReady,siegeGunsReady} from './ai-siege.mjs';
 import {provinceAdjacency} from './world.mjs';
 import {atWar} from './diplomacy.mjs';
@@ -14,6 +15,7 @@ import {transport} from './economy.mjs';
 import {fleetRoute} from './navy.mjs';
 import {seaKnowledge} from './sea-knowledge.mjs';
 import {armyStrength} from './ai-army-strength.mjs';
+import {attackScore} from './ai-front.mjs';
 export function oldWorldWar(s,id){
  return (s.wars??[]).some(pair=>pair.includes(id)&&pair.some(enemy=>enemy!==id&&(s.nations[enemy]?.alive||s.provinces.some(p=>p.old&&p.owner===enemy))));
 }
@@ -40,10 +42,14 @@ export function campaignObjective(s,id){
  // the war was that they shared a new world border with holland. Taking a capital is
  // ideal but without horse artillary its not an option". One gun is not a siege: a
  // fortified target counts only once the power holds the guns its siege rule needs.
- const hostileColony=ranked(border.filter(p=>!p.old&&eligible(p)&&atWar(s,id,militaryController(s,p))))[0];
+ // Paddy, 18 December 2026: look "for weaknesses in the enemies defence" and capture
+ // key provinces. Among enemy border provinces the one whose tents and fort cost least
+ // for its worth, the enemy land it opens and its capital comes first (ai-front.mjs).
+ const scored=ps=>{const score=new Map(ps.map(p=>[p,attackScore(s,id,p)]));return ranked(ps).sort((a,b)=>score.get(b)-score.get(a));};
+ const hostileColony=scored(border.filter(p=>!p.old&&eligible(p)&&atWar(s,id,militaryController(s,p))))[0];
  const breachable=p=>!(p.fort>0)||!hostileColony||siegeGunsReady(s,id,p);
- const hostileEurope=ranked(border.filter(p=>p.old&&atWarWith(p)))[0];if(hostileEurope&&breachable(hostileEurope))return hostileEurope;
- const hostile=ranked(border.filter(p=>eligible(p)&&atWar(s,id,militaryController(s,p))))[0];if(hostile&&breachable(hostile))return hostile;
+ const hostileEurope=scored(border.filter(p=>p.old&&atWarWith(p)&&breachable(p)))[0];if(hostileEurope)return hostileEurope;
+ const hostile=scored(border.filter(p=>eligible(p)&&atWar(s,id,militaryController(s,p))&&breachable(p)))[0];if(hostile)return hostile;
  if(hostileColony)return hostileColony;
  const coastalEurope=ranked(s.provinces.filter(p=>p.old&&atWarWith(p)&&knownCoasts.has(p.id)))[0];if(coastalEurope)return coastalEurope;
  const coastal=ranked(s.provinces.filter(p=>eligible(p)&&militaryController(s,p)!==id&&atWar(s,id,militaryController(s,p))&&knownCoasts.has(p.id)))[0];if(coastal)return coastal;

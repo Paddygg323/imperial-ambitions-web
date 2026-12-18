@@ -7,6 +7,7 @@ import {invasionCapacity} from './beachhead.mjs';
 import {campaignObjective,campaignStrength,capitalThreatened,oldWorldWar} from './ai-campaign.mjs';
 import {planArmyUpgrades} from './ai-army-upgrades.mjs';
 import {aiPolicy} from './ai-policy.mjs';
+import {defenceNeeds,attackLine,attackMargin} from './ai-front.mjs';
 // Rebuild strategic policy, not a recovered copy of the original AI. It uses
 // only its own forces, public borders and the same validated player commands.
 import {ARMY,WORKERS,unitAvailable} from './rules.mjs';
@@ -65,14 +66,15 @@ export function planMilitary(original,id,apply){
  const defending=oldWorldWar(s,id),guardHome=defending||capitalThreatened(s,id,capital,adj);
  // ai-temperaments revision 2 rebuild policy: a peaceful expedition may use
  // the whole starting army. Keep the wartime reserves and guard a threatened capital.
- const guard=province=>defending||province===capital&&guardHome?2:0;
- const fronts=new Set(owned.filter(p=>[...adj[p.id]??[]].some(other=>{
-  const q=s.provinces.find(p=>p.id===other);return q&&atWar(s,id,militaryController(s,q));
- })).map(p=>p.id));
- const stationGuard=province=>province===capital||fronts.has(province)?guard(province):0;
+ // Paddy, 18 December 2026: "all troops should be used wisely to attack and defend".
+ // In an Old World war each province holds what the enemy tents beside it, its
+ // gateways, worth and nearness to the capital call for (ai-front.mjs); provinces
+ // with no visible threat hold none, so the rest can march.
+ const needs=defending?defenceNeeds(s,id):null;
+ const stationGuard=province=>needs?needs.get(province)?.guard??0:province===capital&&guardHome?2:0;
  // Concentrate on one public border target; do not inspect enemy rosters.
  const objective=objectiveFor(s,id),siege=siegePlan(s,id,objective),requiredGuns=siege.count;
- const tribal=objective&&!objective.old&&!s.nations[militaryController(s,objective)],line=objective?campaignLine(objective,tribal,objective.old&&!s.nations[militaryController(s,objective)]):4;
+ const tribal=objective&&!objective.old&&!s.nations[militaryController(s,objective)],line=objective?attackLine(s,id,objective,tribal):4;
  const adjacent=objective?owned.filter(p=>adj[p.id]?.has(objective.id)):[];
  const remote=!!objective&&!adjacent.length;
  const staging=objective?(remote?owned.filter(p=>s.tiles.some(t=>t.province===p.id&&(t.port||t.id===s.nations[id].capital))):adjacent).sort((a,b)=>Number(b.id===capital)-Number(a.id===capital)||a.id.localeCompare(b.id))[0]?.id:null;
@@ -84,11 +86,13 @@ export function planMilitary(original,id,apply){
   let missing=Math.max(0,requiredGuns-s.armies.filter(u=>u.owner===id&&u.hp>0&&siege.accepts(u)&&(u.order?.job==='deploy'?u.order.province:u.province)===staging).length);
   for(const p of owned)if(missing&&p.id!==staging&&present(p.id).length<=stationGuard(p.id)&&present(p.id).some(u=>u.hp>=75&&!u.order&&siege.accepts(u))){relief.add(p.id);missing--;}
  }
- const targets=owned.filter(p=>p.id===capital||p.id===staging||fronts.has(p.id)||relief.has(p.id)).sort((a,b)=>Number(b.id===capital)-Number(a.id===capital)||a.id.localeCompare(b.id));
- const stagingSize=line+requiredGuns+(tribal?guard(staging):2);
+ // The most threatened, most important provinces are filled first.
+ const priority=p=>needs?.get(p.id)?.priority??0;
+ const targets=owned.filter(p=>p.id===capital||p.id===staging||stationGuard(p.id)>0||relief.has(p.id)).sort((a,b)=>Number(b.id===capital)-Number(a.id===capital)||priority(b)-priority(a)||a.id.localeCompare(b.id));
+ const stagingSize=line+requiredGuns+stationGuard(staging);
  const desired=p=>p.id===staging?stagingSize-relief.size:stationGuard(p.id)+Number(relief.has(p.id));
  const stationed=province=>s.armies.filter(u=>u.owner===id&&u.hp>0&&u.order?.job!=='attack'&&(u.order?.job==='deploy'?u.order.province:u.province)===province);
- const lineWanted=tribal?line+guard(staging):line+2;
+ const lineWanted=line+stationGuard(staging);
  // Bring guns to the staging province even when infantry already fills it.
  if(staging&&requiredGuns)for(const unit of s.armies.filter(u=>u.owner===id&&u.hp>=75&&!u.order&&siege.accepts(u)&&u.province!==staging)){
   if(stationed(staging).filter(u=>siege.accepts(u)).length>=requiredGuns)break;
@@ -114,12 +118,18 @@ export function planMilitary(original,id,apply){
  }
  if(objective&&(objective.anarchy||tribal||atWar(s,id,militaryController(s,objective)))){
   let attackers=[];
+  const attackNeeds=needs&&defenceNeeds(s,id,{ignore:objective.id}),attackGuard=province=>attackNeeds?attackNeeds.get(province)?.guard??0:stationGuard(province);
   for(const source of owned.filter(p=>remote?p.id===staging:adj[p.id]?.has(objective.id))){
    const available=s.armies.filter(u=>u.owner===id&&u.province===source.id&&u.hp>=75&&!u.order);
    available.sort((a,b)=>Number(artillery(ARMY[a.type]))-Number(artillery(ARMY[b.type])));
    // Guns beyond the siege's need stand guard first, so the line marches.
    const spare=available.filter(u=>siege.accepts(u)).slice(requiredGuns);
-   attackers.push(...[...spare,...available.filter(u=>!spare.includes(u))].slice(guard(source.id)));
+   // The target's own tents need no guard behind the attack on it: commit those troops.
+   attackers.push(...[...spare,...available.filter(u=>!spare.includes(u))].slice(attackGuard(source.id)));
+  }
+  if(!remote&&!tribal){
+   const guns=attackers.filter(u=>siege.accepts(u)).slice(0,requiredGuns),rest=attackers.filter(u=>!guns.includes(u)).sort((a,b)=>Number(isCampaignLine(ARMY[b.type]))-Number(isCampaignLine(ARMY[a.type])));
+   attackers=[...guns,...rest].slice(0,line+requiredGuns+attackMargin(line));
   }
   if(remote)attackers=attackers.sort((a,b)=>(tribal&&!requiredGuns?1:-1)*(Number(artillery(ARMY[a.type]))-Number(artillery(ARMY[b.type])))).slice(0,invasionCapacity(s,id,objective.id));
   if(attackers.length>=line+requiredGuns&&siegeReady(attackers,objective.fort??0,line))act({type:'army',units:attackers.map(u=>u.id),job:'attack',province:objective.id});

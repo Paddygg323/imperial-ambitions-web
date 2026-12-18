@@ -38,7 +38,7 @@ export function drawTent(ctx,x,y,size,color,count){
  ctx.fillStyle='#f2e3b9';ctx.beginPath();ctx.moveTo(-18,8);ctx.lineTo(-5,-13);ctx.lineTo(5,9);ctx.closePath();ctx.fill();ctx.stroke();
  ctx.fillStyle='#4c4937';ctx.beginPath();ctx.moveTo(-10,8);ctx.lineTo(-5,-3);ctx.lineTo(0,9);ctx.closePath();ctx.fill();
  ctx.beginPath();ctx.moveTo(-5,-12);ctx.lineTo(-5,-24);ctx.stroke();ctx.fillStyle=color;ctx.fillRect(-4,-23,11,6);
- ctx.restore();ctx.fillStyle='#eee3bc';ctx.strokeStyle='#394334';ctx.lineWidth=2;ctx.font='9px Georgia';ctx.textAlign='center';ctx.strokeText(String(count),x,y+size*.4+6);ctx.fillText(String(count),x,y+size*.4+6);
+ ctx.restore();if(count==null)return;ctx.fillStyle='#eee3bc';ctx.strokeStyle='#394334';ctx.lineWidth=2;ctx.font='9px Georgia';ctx.textAlign='center';ctx.strokeText(String(count),x,y+size*.4+6);ctx.fillText(String(count),x,y+size*.4+6);
 }
 export function drawCivilianWork(ctx,type,x,y,phase,scale){
  const k=Math.min(1,scale/52),s=Math.sin(phase);ctx.save();ctx.translate(x,y);ctx.scale(k,k);ctx.lineCap='round';

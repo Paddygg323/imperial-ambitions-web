@@ -28,6 +28,8 @@ import {TERRAIN_RESOURCE} from './rules.mjs';
 import {riverDirections,riverNeighbor} from './river-routes.mjs';
 import {transportLink} from './transport-links.mjs';
 import {neighbourIds,visible,prospected} from './world.mjs';
+import {garrisonClue,cachedAdjacency} from './garrison-clue.mjs';
+import {militaryController} from './province-control.mjs';
 export const LOCAL_MAP_SCALE=78;
 const colors=['#869c50','#96a65b','#8fa45a','#a1ac67','#b0ad68','#829d55','#90a465','#a09c68','#93907a','#5b7d72','#d8c374','#b6b9a8','#5f8542','#9da05a','#7c9d42','#91a448','#9a9f52','#a9b09d'];
 const icons={grain:'G',meat:'M',fish:'F',timber:'T',wool:'W',horses:'H',iron:'Fe',copper:'Cu',tin:'Sn',coal:'C',cotton:'Co',sugarCane:'S',tobacco:'Tb',furs:'Fu',spices:'Sp'};
@@ -244,6 +246,16 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
    drawTent(ctx,x,y-8,Math.min(18,scale*.30),s.nations[s.player].color,units.length);
    armyHits.push({tile:town.id,units:units.map(u=>u.id),x,y:y-8});
   }
+  // Paddy, 18 December 2026: a foreign province beside ours shows 0-3 small tents in
+  // its owner's colour, a clue to its garrison (garrison-clue.mjs), never a roster.
+  if(scale>=20){const adj=cachedAdjacency(s);for(const p of s.provinces){
+   const tents=garrisonClue(s,s.player,p,adj);if(!tents)continue;let town=ix.get(p.town);
+   // A town still in the mist: show the clue on the province's nearest land we can see.
+   if(town&&!visible(s,s.player,town))town=s.tiles.filter(t=>t.province===p.id&&visible(s,s.player,t)).sort((a,b)=>Math.hypot(a.x-town.x,a.y-town.y)-Math.hypot(b.x-town.x,b.y-town.y))[0];if(!town)continue;
+   const c=screen(town),size=Math.min(12,scale*.2),x0=c.x-(scale>=26?Math.max(46,scale*.85):scale*.85),y=c.y+(scale>=26?Math.max(42,scale*.78):scale*.78)-6;if(x0<-60||x0>w+60||y<-60||y>h+60)continue;
+   const owner=militaryController(s,p),color=s.nations[owner]?.color??'#a89f86';
+   for(let i=0;i<tents;i++)drawTent(ctx,x0+(i-(tents-1)/2)*size*1.25,y,size,color,null);
+  }}
   const fleets=new Map();for(const ship of s.ships.filter(u=>u.owner===s.player)){const location=fleetDisplayLocation(ship),list=fleets.get(location)??[];list.push(ship);fleets.set(location,list);}
   for(const [location,ships] of fleets){
    const key=fleetAnchor(s,location);if(!key)continue;

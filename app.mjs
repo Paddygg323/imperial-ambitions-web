@@ -30,6 +30,7 @@ import {canOfferMinorJoin} from './minor-join-offers.mjs';
 import {allianceAcceptancePlan} from './alliance-offer-response.mjs';
 import {technologySources} from './research.mjs';
 import {scoutedGarrison} from './espionage.mjs';
+import {garrisonClue} from './garrison-clue.mjs';
 import {landPurchaseError,landPurchaseQuote,canDevelopLand,canBuildForeignInfrastructure} from './land-purchase.mjs';
 import {foodNeeds} from './economy.mjs';
 import {foodOutlook,foodWarningText} from './food-outlook.mjs';
@@ -277,7 +278,7 @@ function renderSelection(){
   else html+=`<p>Produces <b>${t.level}</b> · Transport capacity <b>${r?.capacity??0}</b> · Delivery <b>${r?.delivered??0}</b>${r?.reason?' · '+esc(r.reason):''}</p>`;
  }
  if(p.town===t.id)html+=`<p>${t.townLevel||Object.values(state.nations).some(n=>n.capital===t.id)?'Large town':'Small town'} &middot; Fort level ${p.fort??0}</p>`;
- const intel=scoutedGarrison(state,state.player,p.id);if(p.town===t.id)html+=intel?'<p>Garrison: '+(intel.length?intel.map(u=>esc(nameOf(u.type))+' '+u.hp+'%').join(', '):'No regiments')+'</p>':'<p>No reliable garrison report. Assign a Spy to this province.</p>';
+ const intel=scoutedGarrison(state,state.player,p.id);if(p.town===t.id)html+=intel?'<p>Garrison: '+(intel.length?intel.map(u=>esc(nameOf(u.type))+' '+u.hp+'%').join(', '):'No regiments')+'</p>':(()=>{const tents=garrisonClue(state,state.player,p);return tents==null?'<p>No reliable garrison report. Assign a Spy to this province.</p>':'<p>Tents seen from our border: '+(['none — no regiments','1 — up to 4 regiments','2 — 5 to 7 regiments','3 — 8 or more regiments'][tents])+'. A Spy gives the exact garrison.</p>';})();
  if(t.road)html+='<p>Road built</p>';if(t.port)html+='<p>Port · sea deliveries need home-fleet allocation</p>';
  if(u){const tileDetails=html;html=`<p><b>${nameOf(u.type)}</b> ${u.order?'— '+esc(u.order.job==='upgradeTown'?'Town upgrade':u.order.job)+', '+(u.order.job==='spy'&&u.spyAssignment===u.tile?'active mission':u.order.remaining+' turn(s) remaining'):'ready'}</p>`;
   html+=`<p>Target: ${esc(tileLabel(state,t.id))}<br>Location: ${esc(tileLabel(state,u.tile))}</p>`;
