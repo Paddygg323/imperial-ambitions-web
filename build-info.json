@@ -1,5 +1,5 @@
 {
-  "revision": "9aa52ad2ed0022dbee7a61205e4b16364917a90e",
+  "revision": "f839921650567a4bd40a2b9acdb4dfaf61e56593",
   "dirty": false,
   "files": 466,
   "source": "game/",
@@ -447,7 +447,7 @@
     "starting-technology.mjs": "ab4e212bd7e5159cf116794dd60ae700295c1b2fcdb2f6d8f3b821161f05254c",
     "strategic-strength.mjs": "b59399c6d6949e05d205bd5e2136c1a16f1bb4375708fbcb6319cca9e9951c90",
     "style.css": "643be9b014b977d12f562ebe054fdcdec1a558468c76ba753fa91360a0bf135e",
-    "sw.js": "33a9405e0cc89a06f56641f790a186acabb6e3a78dd9267d8f0b06c1da7f2a45",
+    "sw.js": "3d3ce89a8921648d8e3302b09b84da619f6fa957c1033930bedbdf5428c90d3b",
     "tactical.mjs": "3d55c00ce0c15908f21c252defaeb4207813fa8600a1d32dc8415a9f38431708",
     "terrain-art.mjs": "4c7d5a64dedf0dbe554ccbf700bbc2e2c1cd29bae7a74f9f719410830a769d5d",
     "terrain-blend.mjs": "0f6ac4c6e08884b07a819ab2531ec7d72cdf4b7b2fdfad17c1c446ee0e8286b9",
