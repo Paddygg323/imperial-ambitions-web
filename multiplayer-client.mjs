@@ -3,21 +3,33 @@ import {mountBattle} from './battle-view.mjs';
 import {battleMode} from './battle-preference.mjs';
 import {goodsPortrait} from './industry-art.mjs';
 import {BALANCES,TECHS,RESOURCES,MAX_CUSTOM_CASH,startingBalance,playerHandicapText} from './player-handicaps.mjs';
-const SLOT='imperial-ambitions-online-v1';
+const SLOT='imperial-ambitions-online-v1',SERVER_SLOT='imperial-ambitions-online-server';
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hex=bytes=>[...crypto.getRandomValues(new Uint8Array(bytes))].map(n=>n.toString(16).padStart(2,'0')).join('');
 const code=()=>[...crypto.getRandomValues(new Uint8Array(10))].map(n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n%32]).join('');
 const captions={lobby:'Gather your players',planning:'Planning orders',diplomacy:'Diplomatic decisions',battles:'Battles',trade:'Trade decisions',finished:'Campaign finished'};
 export function createMultiplayer({onView,onLeave,onBusy,onOrder,error:showError}){
- const endpoint=new URLSearchParams(location.search).has('native')?'https://imperial-ambitions-playtest-paddy.paddygarrettb.chatgpt.site/api/multiplayer/v1':'/api/multiplayer/v1';
+ const params=new URLSearchParams(location.search),PUBLIC_ROOT='https://imperial-ambitions-playtest-paddy.paddygarrettb.chatgpt.site';
+ const DEFAULT=params.has('native')?PUBLIC_ROOT+'/api/multiplayer/v1':'/api/multiplayer/v1';
+ // Paddy, 18 December 2026: rooms can be hosted on the owner's own computer through a
+ // Cloudflare tunnel. An invite link carries ?server=<tunnel address>; only tunnel or
+ // local addresses are accepted, and ?server=public returns to the public server.
+ const hostedServer=value=>{try{const u=new URL(value);return (u.protocol==='https:'&&/^[a-z0-9-]+\.trycloudflare\.com$/.test(u.hostname)||u.protocol==='http:'&&/^(127\.0\.0\.1|localhost)$/.test(u.hostname))&&u.pathname==='/'&&!u.search?u.origin+'/api/multiplayer/v1':null;}catch{return null;}};
+ const linked=params.get('server')==='public'?'':hostedServer(params.get('server')??'');
+ if(linked==='')localStorage.removeItem(SERVER_SLOT);else if(linked)localStorage.setItem(SERVER_SLOT,linked);
+ const chosenServer=()=>hostedServer((localStorage.getItem(SERVER_SLOT)??'').replace(/api\/multiplayer\/v1$/,''))??DEFAULT;
+ const serverHost=server=>server===DEFAULT?'':new URL(server).host;
  let saved;try{saved=JSON.parse(localStorage.getItem(SLOT));}catch{}
+ // A new tunnel address replaces the old one for a seat already on the host's computer.
+ if(linked&&saved?.server&&saved.server!==DEFAULT){saved.server=linked;localStorage.setItem(SLOT,JSON.stringify(saved));}
+ const endpoint=()=>credentials?.server??DEFAULT;
  let credentials=saved,view=null,busy=false,online=true,timer=null,battle=null,battleId=null,lobbyOpen=false,visibleKey='',error='';
  const overlay=document.createElement('dialog');overlay.className='multiplayer-screen';overlay.setAttribute('aria-label','Multiplayer campaign');document.body.append(overlay);
  const strip=document.createElement('aside');strip.className='multiplayer-status';strip.hidden=true;document.body.append(strip);
  const save=()=>localStorage.setItem(SLOT,JSON.stringify(credentials));
  const setBusy=value=>{busy=value;onBusy(value);strip.dataset.busy=String(value);};
  async function fetchRoom(method='',suffix='',body=null,after=false){
-  const response=await fetch(`${endpoint}/rooms/${credentials.code}${suffix}${after?'?after='+view.revision:''}`,{method:method||'GET',headers:{Authorization:'Bearer '+credentials.token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store',signal:AbortSignal.timeout(25000)});
+  const response=await fetch(`${endpoint()}/rooms/${credentials.code}${suffix}${after?'?after='+view.revision:''}`,{method:method||'GET',headers:{Authorization:'Bearer '+credentials.token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store',signal:AbortSignal.timeout(25000)});
   if(response.status===204)return null;
   const data=await response.json();if(!response.ok){const e=Error(data.error||'Could not reach the campaign');e.rejected=response.status>=400&&response.status<500;e.status=response.status;throw e;}return data;
  }
@@ -72,6 +84,11 @@ export function createMultiplayer({onView,onLeave,onBusy,onOrder,error:showError
    <label>Starting tech<select name="tech">${TECHS.map(o=>option(o,h.tech)).join('')}</select></label>
    <label>Resources<select name="resources">${RESOURCES.map(o=>option(o,h.resources)).join('')}</select></label></fieldset>`;
  }
+ function inviteLink(){
+  const host=serverHost(endpoint());if(!host)return '';
+  const link=`${location.origin}${location.pathname}?server=${encodeURIComponent(new URL(endpoint()).origin+'/')}&room=${view.code}`;
+  return `<p class="multiplayer-handicap-note">This room runs on the host’s computer (${esc(host)}). Send players this invite link:</p><input class="multiplayer-invite" readonly value="${esc(link)}" onfocus="this.select()">`;
+ }
  function statusList(){
   const editing=view.phase==='lobby'&&view.host===view.nation&&online&&!credentials?.pending;
   return `<ul class="multiplayer-players">${view.players.map(p=>`<li><i style="background:${NATIONS.find(n=>n[0]===p.nation)?.[2]}"></i><strong>${esc(p.name)}</strong><span>${nameOf(p.nation)}</span><small>${!p.alive?'Eliminated':p.resigned?'Computer (resigned)':view.phase==='lobby'?(p.nation===view.host?'Host':'Joined'):view.phase==='planning'?(p.ready?'Orders submitted':'Planning'):(p.nation===view.nation?'You':'Connected to campaign')}</small>${p.handicap?(editing?handicapForm(p):`<p class="multiplayer-handicap-text">Handicap: ${esc(playerHandicapText(p.handicap))}</p>`):''}</li>`).join('')}</ul>`;
@@ -120,11 +137,11 @@ export function createMultiplayer({onView,onLeave,onBusy,onOrder,error:showError
   const header=`<header><p>Imperial Ambitions</p><h1>${view?captions[view.phase]:'Play together'}</h1>${view?`<p class="multiplayer-code">Room <strong>${view.code}</strong></p>`:''}</header>`;
   let body='';
   if(!view){
-   body=`<p>2–6 players. Plan together, then resolve diplomacy, battles and trade. Unclaimed nations are controlled by the computer.</p><p class="multiplayer-privacy">Online rooms store your chosen name, nation and orders on the server. Your solo campaign stays on this device.</p><form id="onlineForm"><label>Your name<input name="name" maxlength="24" required autocomplete="nickname"></label><label>Your nation<select name="nation">${NATIONS.map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select></label><label>Room code (to join)<input name="code" maxlength="10" autocapitalize="characters" autocomplete="off" spellcheck="false"></label><div class="multiplayer-actions">${button('Create a room','create')}${button('Join room','join')}</div></form>${credentials?button('Rejoin saved room','rejoin'):''}${button('Back','close')}`;
+   body=`<p>2–6 players. Plan together, then resolve diplomacy, battles and trade. Unclaimed nations are controlled by the computer.</p>${serverHost(chosenServer())?`<p class="multiplayer-handicap-note">Rooms here run on the host’s computer (${esc(serverHost(chosenServer()))}), from your invite link.</p>`:''}<p class="multiplayer-privacy">Online rooms store your chosen name, nation and orders on the server. Your solo campaign stays on this device.</p><form id="onlineForm"><label>Your name<input name="name" maxlength="24" required autocomplete="nickname"></label><label>Your nation<select name="nation">${NATIONS.map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select></label><label>Room code (to join)<input name="code" maxlength="10" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${esc(/^[A-HJ-NP-Z2-9]{10}$/.test(params.get('room')??'')?params.get('room'):'')}"></label><div class="multiplayer-actions">${button('Create a room','create')}${button('Join room','join')}</div></form>${credentials?button('Rejoin saved room','rejoin'):''}${button('Back','close')}`;
   }else{
    body=statusList();
    if(!online||credentials.pending)body+=`<p role="status">${esc(error||'Confirming your last saved order…')}</p>${button('Reconnect','reconnect')}`;
-   else if(view.phase==='lobby')body+=`<p>Share the room code with your players. Everyone chooses their own nation before the host starts.</p><p class="multiplayer-handicap-note">${view.host===view.nation?'Give each player their own starting balance, tech and resources. They apply once at the start, on top of the shared Normal rules; computer nations are unchanged.':'The host sets each player’s starting balance, tech and resources.'}</p>${view.host===view.nation?button('Start campaign','start',view.players.length<2?'disabled':''):'<p class="multiplayer-wait">Waiting for the host to start…</p>'}`;
+   else if(view.phase==='lobby')body+=`<p>Share the room code with your players. Everyone chooses their own nation before the host starts.</p>${inviteLink()}<p class="multiplayer-handicap-note">${view.host===view.nation?'Give each player their own starting balance, tech and resources. They apply once at the start, on top of the shared Normal rules; computer nations are unchanged.':'The host sets each player’s starting balance, tech and resources.'}</p>${view.host===view.nation?button('Start campaign','start',view.players.length<2?'disabled':''):'<p class="multiplayer-wait">Waiting for the host to start…</p>'}`;
    else if(me.resigned)body+=`<p>The computer now plays ${esc(nameOf(view.nation))} for the rest of the campaign. The other players carry on; you can leave this screen.</p>`;
    else if(lobbyOpen)body+=button('Return to campaign','close')+handOverControls(me);
    else if(view.phase==='planning')body+=me.alive?`<p class="multiplayer-wait">Your orders are saved. Waiting for the remaining players.</p>${button('Change my orders','unready')}`:'<p>Your nation has been eliminated. The other players can continue.</p>';
@@ -159,7 +176,7 @@ export function createMultiplayer({onView,onLeave,onBusy,onOrder,error:showError
  async function join(create){
   const form=overlay.querySelector('form');if(!form.reportValidity())return;
   const values=new FormData(form),old=credentials;
-  credentials={code:create?code():String(values.get('code')).trim().toUpperCase(),token:hex(32)};
+  credentials={code:create?code():String(values.get('code')).trim().toUpperCase(),token:hex(32),server:chosenServer()};
   if(!/^[A-HJ-NP-Z2-9]{10}$/.test(credentials.code)){credentials=old;throw Error('Enter the ten-character room code.');}
   credentials.join={create,body:{name:values.get('name'),nation:values.get('nation')}};save();setBusy(true);
   try{const next=await fetchRoom(create?'PUT':'POST',create?'':'/join',credentials.join.body);delete credentials.join;save();lobbyOpen=false;apply(next);schedule();}
