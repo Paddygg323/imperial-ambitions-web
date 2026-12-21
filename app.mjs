@@ -99,6 +99,14 @@ function showShortfall(title,lines){
  d.innerHTML=`<h3>${esc(title)}</h3><ul>${lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul><button type="button" data-close>OK</button>`;
  d.showModal();
 }
+// Paddy, 21 December 2026: "add a full screen button to the game f11 is not working".
+// Browsers that cannot (iPhone Safari, some embedded views) get no button.
+function fullscreenButton(){return document.fullscreenEnabled?button(document.fullscreenElement?'Leave full screen':'Full screen','fullscreen'):'';}
+function toggleFullscreen(){
+ const request=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen({navigationUI:'hide'});
+ request?.catch?.(()=>toast('This browser would not switch to full screen.'));
+}
+document.addEventListener('fullscreenchange',()=>{if(currentPanel==='menu')renderPanel();});
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(messageTimer);messageTimer=setTimeout(()=>$('toast').hidden=true,5000);}
 function persist(){if(multiplayer?.active)return true;if(storedCampaign.failure||!campaignEntered)return false;try{const raw=saveGame(state);storage.setItem(SAVE,raw);if(turnRecorder)fetch(turnRecorder,{method:'POST',body:raw}).catch(()=>{});soloAvailable=true;return true;}catch(e){toast('Save failed: '+e.message);return false;}}
 function exportFile(json,name){if(window.AndroidGame?.exportSave){window.AndroidGame.exportSave(json,name);return;}const url=URL.createObjectURL(new Blob([json],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
@@ -511,7 +519,7 @@ function renderPanel(){
   $('panelTitle').textContent='Before ending your turn';
   html=endTurnWarnings(state).map(w=>w.kind==='capital'?`<section class="turn-danger"><h3>Enemy troops border your capital</h3><p>${w.nations.map(id=>esc(countryName(state,id))).join(', ')} ${w.nations.length===1?'is':'are'} at war with you and ${w.nations.length===1?'has':'have'} troops in a neighbouring province.</p>${button('Review capital','focusTile',{id:n.capital})}</section>`:`<section class="turn-danger"><h3>Food will run out</h3><p>You can transport more food home. Adjust your shipping before ending the turn.</p>${button('Adjust transport','panel',{name:'transport'})}</section>`).join('')+`<div class="actions">${button('Return to map','cancelEndTurn')}${button('End turn anyway','resolve')}</div>`;
  }else if(currentPanel==='menu'){
-  html=button('Main menu','mainMenu')+'<p>Your campaign saves automatically on this device. Export a copy before moving to another device or clearing app data.</p>'+button('Export save','export')+'<p>New campaigns and imported saves are available from the main menu.</p>'+`<section class="difficulty-setting"><h3>Difficulty</h3><p>${esc(summaryText(campaignHandicap(state).config))}. Fixed for this campaign.</p>${button('View difficulty settings','difficultySettings')}</section><section class="battle-mode-setting"><h3>Land battles</h3><p>${battleMode()==='automatic'?'Automatic: the computer fights your battles with the normal rules and shows the result at once. Online, the other player must agree.':'Manual: you command your army on the battlefield. Auto battle and Instant result remain available there.'}</p>${button(battleMode()==='automatic'?'Battles: automatic':'Battles: manual','battleMode',{},false,battleMode()==='automatic')}</section>`;
+  html=button('Main menu','mainMenu')+fullscreenButton()+'<p>Your campaign saves automatically on this device. Export a copy before moving to another device or clearing app data.</p>'+button('Export save','export')+'<p>New campaigns and imported saves are available from the main menu.</p>'+`<section class="difficulty-setting"><h3>Difficulty</h3><p>${esc(summaryText(campaignHandicap(state).config))}. Fixed for this campaign.</p>${button('View difficulty settings','difficultySettings')}</section><section class="battle-mode-setting"><h3>Land battles</h3><p>${battleMode()==='automatic'?'Automatic: the computer fights your battles with the normal rules and shows the result at once. Online, the other player must agree.':'Manual: you command your army on the battlefield. Auto battle and Instant result remain available there.'}</p>${button(battleMode()==='automatic'?'Battles: automatic':'Battles: manual','battleMode',{},false,battleMode()==='automatic')}</section>`;
  }
  if(currentPanel==='menu'){if(multiplayer?.active)html=button('Multiplayer room','multiplayer');else html=button('Multiplayer · play together','multiplayer')+html;}
  $('panelBody').dataset.view=currentPanel;
@@ -622,6 +630,7 @@ document.addEventListener('click',e=>{if(pointerStartedOnMap&&e.detail>0){pointe
  case 'resolve':advanceCampaignTurn();break;
  case 'finishTurn':state=resolveTurn(state);persist();currentPanel='reports';render();break;
  case 'export':exportFile(saveGame(state),`${nation().name}-${state.year}.json`);break;
+ case 'fullscreen':toggleFullscreen();break;
  }
 }catch(err){toast(err.message);}});
 document.addEventListener('change',e=>{if(e.target.matches('[data-cargo]'))try{issue({type:'transport',good:e.target.dataset.cargo,quantity:Number(e.target.value)});}catch(error){toast(error.message);renderPanel();}});
