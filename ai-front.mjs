@@ -68,6 +68,9 @@ export function attackScore(s,id,p){
 // Tribal targets and provinces out of sight keep the standing rule.
 // An attack commits up to twice the line the tents call for, and its guns (four take an
 // empty province); further regiments stay home rather than all march on one province.
+// An Old World province showing no tents is an open target: one regiment may take it when
+// no more can be spared (Paddy, 21 December 2026: "Gallicia can be taken with 1 unit.").
+export function openTarget(s,id,p,tribal){return !tribal&&p.old&&garrisonClue(s,id,p)===0;}
 export const attackMargin=line=>Math.max(2,line);
 export function attackLine(s,id,p,tribal){
  const oldMinor=p.old&&!s.nations[militaryController(s,p)],base=campaignLine(p,tribal,oldMinor);

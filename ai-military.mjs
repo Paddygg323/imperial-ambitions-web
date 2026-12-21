@@ -7,7 +7,7 @@ import {invasionCapacity} from './beachhead.mjs';
 import {campaignObjective,campaignStrength,capitalThreatened,oldWorldWar} from './ai-campaign.mjs';
 import {planArmyUpgrades} from './ai-army-upgrades.mjs';
 import {aiPolicy} from './ai-policy.mjs';
-import {defenceNeeds,attackLine,attackMargin} from './ai-front.mjs';
+import {defenceNeeds,attackLine,attackMargin,openTarget} from './ai-front.mjs';
 import {regimentMedals} from './army-experience.mjs';
 // Rebuild strategic policy, not a recovered copy of the original AI. It uses
 // only its own forces, public borders and the same validated player commands.
@@ -127,6 +127,7 @@ export function planMilitary(original,id,apply){
  }
  if(objective&&(objective.anarchy||tribal||atWar(s,id,militaryController(s,objective)))){
   let attackers=[];
+  const open=!remote&&openTarget(s,id,objective,tribal),needed=open?1:line;
   const attackNeeds=needs&&defenceNeeds(s,id,{ignore:objective.id}),attackGuard=province=>attackNeeds?attackNeeds.get(province)?.guard??0:stationGuard(province);
   for(const source of owned.filter(p=>remote?p.id===staging:adj[p.id]?.has(objective.id))){
    const available=s.armies.filter(u=>u.owner===id&&u.province===source.id&&u.hp>=75&&!u.order&&u.type!=='general');
@@ -134,14 +135,20 @@ export function planMilitary(original,id,apply){
    // Guns beyond the siege's need stand guard first, so the line marches.
    const spare=available.filter(u=>siege.accepts(u)).slice(requiredGuns);
    // The target's own tents need no guard behind the attack on it: commit those troops.
-   attackers.push(...[...spare,...available.filter(u=>!spare.includes(u))].slice(attackGuard(source.id)));
+   // Paddy, 21 December 2026: "Gallicia can be taken with 1 unit. Spain can send a unit
+   // from Castile no problem. If I was to attack castile they can fire a few shots and then
+   // retreat potentially losing one province should [not] paralyse them from attacking if
+   // targets are weak." An empty province is worth the line it needs even when this
+   // province is short of its guard; at least one regiment stays behind.
+   const guard=attackGuard(source.id),keep=open?Math.min(guard,Math.max(guard?1:0,available.length-line)):guard;
+   attackers.push(...[...spare,...available.filter(u=>!spare.includes(u))].slice(keep));
   }
   if(!remote&&!tribal){
    const guns=attackers.filter(u=>siege.accepts(u)).slice(0,requiredGuns),rest=attackers.filter(u=>!guns.includes(u)).sort((a,b)=>Number(isCampaignLine(ARMY[b.type]))-Number(isCampaignLine(ARMY[a.type])));
    attackers=[...guns,...rest].slice(0,line+requiredGuns+attackMargin(line));
   }
   if(remote)attackers=attackers.sort((a,b)=>(tribal&&!requiredGuns?1:-1)*(Number(artillery(ARMY[a.type]))-Number(artillery(ARMY[b.type])))).slice(0,invasionCapacity(s,id,objective.id));
-  if(attackers.length>=line+requiredGuns&&siegeReady(attackers,objective.fort??0,line)){
+  if(attackers.length>=needed+requiredGuns&&siegeReady(attackers,objective.fort??0,needed)){
    const sources=new Set(attackers.map(u=>u.province)),general=idleGenerals().find(u=>sources.has(u.province));
    if(general&&(!remote||attackers.length<invasionCapacity(s,id,objective.id)))attackers.push(general);
    act({type:'army',units:attackers.map(u=>u.id),job:'attack',province:objective.id});
