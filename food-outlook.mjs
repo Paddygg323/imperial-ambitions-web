@@ -1,4 +1,4 @@
-import {transport} from './economy.mjs';
+import {transport,mealOrder} from './economy.mjs';
 
 // Owner, 11 December 2026: "We need a clear view of our food rations not just our
 // supply ... If we run out we need to be notified ... so we can act before we lose
@@ -12,17 +12,17 @@ export function foodConsumers(s,id){
  let sequence=s.sequence??0;
  const armies=s.armies.filter(u=>u.owner===id).map(u=>({diet:u.diet,worker:false}));
  const ships=s.ships.filter(u=>u.owner===id).map(u=>({diet:u.diet,worker:false}));
- const workers=s.nations[id].workers.map(w=>({diet:w.diet,worker:true}));
+ const workers=s.nations[id].workers.map(w=>({diet:w.diet,type:w.type,worker:true}));
  // Every completed build takes the next id; a new worker's diet follows that id.
  const builders=Object.keys(s.nations);
  for(const nation of builders.slice(0,builders.indexOf(id)))sequence+=s.construction.filter(c=>c.owner===nation).length;
  for(const c of s.construction.filter(c=>c.owner===id)){
   sequence++;
-  if(c.kind==='worker')workers.push({diet:sequence%2?'grain':'meat',worker:true});
+  if(c.kind==='worker')workers.push({diet:sequence%2?'grain':'meat',type:c.type,worker:true});
   else if(c.kind==='army')armies.push({worker:false});
   else if(c.kind==='ship')ships.push({worker:false});
  }
- return [...armies,...ships,...workers].map((u,i)=>({worker:u.worker,grain:u.diet==='grain'||(!u.diet&&i%2===0)}));
+ return [...armies,...ships,...mealOrder(workers)].map((u,i)=>({worker:u.worker,grain:u.diet==='grain'||(!u.diet&&i%2===0)}));
 }
 
 // One meal, exactly as feed(): the right food first, then any food. A worker who

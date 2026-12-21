@@ -119,9 +119,16 @@ export function productionBudget(n,{incoming={}}={}){
  return {stock,remaining,errors};
 }
 
+// Paddy, 21 December 2026: "Shouldn't my apprentice get fed before one of my workers? If I am
+// 2 food short that should be 2 workers out". Workers eat most skilled first (most labour),
+// keeping hiring order among equals, so a shortage idles peasants before apprentices.
+// (The original's meal order is not recovered; this is the owner's rule.)
+export function mealOrder(workers){
+ return workers.map((w,i)=>[w,i]).sort((a,b)=>(WORKERS[b[0].type]?.labour??0)-(WORKERS[a[0].type]?.labour??0)||a[1]-b[1]).map(([w])=>w);
+}
 export function feed(s,id,report,consumed){
  const n=s.nations[id],stock=n.stock;
- const consumers=[...s.armies.filter(u=>u.owner===id),...s.ships.filter(u=>u.owner===id),...n.workers];
+ const consumers=[...s.armies.filter(u=>u.owner===id),...s.ships.filter(u=>u.owner===id),...mealOrder(n.workers)];
  function eat(g){if(stock[g]>0){stock[g]--;if(consumed)consumed[g]++;return true;}return false;}
  const starving=[];let sick=0;const wrongFood={grain:0,protein:0};
  for(let i=0;i<consumers.length;i++){
