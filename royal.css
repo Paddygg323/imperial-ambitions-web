@@ -143,3 +143,21 @@ dialog[data-view=research]{width:min(1440px,98%);height:96dvh;max-height:96dvh}.
 @media(max-width:849px){.map-caption{left:24px;bottom:22px}}
 /* Playtest 18 Dec 2026: civilian names floated mid-row at different offsets; keep them beside the portrait. */
 .civilian-row>div{flex:1;text-align:left}
+/* Paddy, 21 December 2026: on a 1280x720 screen the civilian's orders started at y=920,
+   under the portrait, materials and construction costs, so a fort meant scrolling.
+   While giving orders, the order panel follows the portrait and the materials go last. */
+@media(min-width:850px) and (min-height:551px){
+ body.unit-orders #commandCabinet{display:flex;flex-direction:column}
+ body.unit-orders #commandCabinet>*{flex:none}
+ body.unit-orders #cabinetPortrait{display:contents}
+ body.unit-orders .cabinet-tools{order:1}
+ body.unit-orders .mini-frame{order:2}
+ body.unit-orders #unitOrders{order:3}
+ body.unit-orders #cabinetPortrait>h2{order:4}
+ body.unit-orders #cabinetPortrait>.portrait-stage{order:5}
+ body.unit-orders #orderReceipt{order:6}
+ body.unit-orders #selection{order:7}
+ body.unit-orders #unitQueue{order:8}
+ body.unit-orders #cabinetPortrait>:is(.mobile-materials,.cabinet-resources){order:9}
+}
+.civilian-housekeeping{border-top:1px solid #b49d7366;padding-top:6px;margin-top:6px}

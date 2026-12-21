@@ -121,10 +121,14 @@ function requestArmyAttack(units,province){
   try{issue(action);armyPlanning=false;renderSelection();}catch(error){toast(error.message);}
  }});
 }
+// Paddy, 21 December 2026: after cancelling an order the side panel stayed scrolled into the
+// middle of the new button list. Bring the top of the civilian's panel back into view.
+function revealSelection(){const cabinet=$('commandCabinet'),box=$('selection');if(!cabinet||!box)return;const gap=box.getBoundingClientRect().top-cabinet.getBoundingClientRect().top;if(gap<0)cabinet.scrollTop+=gap-8;}
 function orderReceipt(){
  const box=$('orderReceipt');if(!lastMapOrder||lastMapOrder.turn!==state.turn||state.market||state.turnPhase){box.hidden=true;return;}
  const a=lastMapOrder.action,units=a.type==='army'?state.armies.filter(u=>a.units.includes(u.id)):a.type==='fleet'?state.ships.filter(u=>a.ships.includes(u.id)):state.civilians.filter(u=>u.id===a.unit);
- if(!units.some(u=>u.order)){box.hidden=true;return;}
+ // The selected civilian's own panel already shows this order with Cancel order.
+ if(!units.some(u=>u.order)||a.type==='civilian'&&civilian===a.unit){box.hidden=true;return;}
  const destination=a.province?state.provinces.find(p=>p.id===a.province)?.name:a.tile?tileLabel(state,a.tile):null;
  box.hidden=false;box.innerHTML=`<span><b>${a.job==='attack'?'Attack ordered':a.job==='sail'?'Sailing ordered':nameOf(a.job)+' ordered'}</b><small>${esc(destination??'Fleet mission')} · ${units.length} ${a.type==='army'?(units.length===1?'regiment':'regiments'):a.type==='fleet'?(units.length===1?'ship':'ships'):'civilian'}</small></span>${button('View','viewLastOrder')}${button('Undo','undoLastOrder')}${button('×','dismissOrder')}`;
 }
@@ -291,9 +295,9 @@ function renderSelection(){
  if(t.road)html+='<p>Road built</p>';if(t.port)html+='<p>Port · sea deliveries need home-fleet allocation</p>';
  if(u){const tileDetails=html;html=`<p><b>${nameOf(u.type)}</b> ${u.order?'— '+esc(u.order.job==='upgradeTown'?'Town upgrade':u.order.job)+', '+(u.order.job==='spy'&&u.spyAssignment===u.tile?'active mission':u.order.remaining+' turn(s) remaining'):'ready'}</p>`;
   html+=`<p>Target: ${esc(tileLabel(state,t.id))}<br>Location: ${esc(tileLabel(state,u.tile))}</p>`;
-  html+=button('Deselect civilian','deselectCivilian');
-  if(!u.order)html+=u.sleep?button('Wake civilian','civilian',{job:'wake',tile:u.tile}):button('Wait this turn','civilian',{job:'wait',tile:u.tile})+button('Sleep','civilian',{job:'sleep',tile:u.tile});
-  if(u.order)html+=button('Cancel order','cancelCivilian',{id:u.id});
+  // Paddy, 21 December 2026: the fort order was below the fold. Orders come first;
+  // cancel / wait / sleep / deselect follow in their own row.
+  const housekeeping='<div class="actions civilian-housekeeping">'+(u.order?button('Cancel order','cancelCivilian',{id:u.id}):'')+(!u.order?(u.sleep?button('Wake civilian','civilian',{job:'wake',tile:u.tile}):button('Wait this turn','civilian',{job:'wait',tile:u.tile})+button('Sleep','civilian',{job:'sleep',tile:u.tile})):'')+button('Deselect civilian','deselectCivilian')+'</div>';
   if(!u.order&&u.type==='merchant'){const error=landPurchaseError(state,state.player,u,t);
    if(error)html+=`<p>${esc(error)}</p>`;
    else {const price=landPurchaseQuote(state,state.player,t);html+=`<p>Purchase price $${price.toLocaleString()} &middot; 1 turn. The tile stays part of ${esc(nameOf(t.owner))}.</p>`+button(`Buy land for $${price.toLocaleString()}`,'civilian',{job:'purchase',tile:t.id},price>spendableCash(n));}
@@ -307,21 +311,21 @@ function renderSelection(){
     try{townUpgrade(state,state.player,u,t);html+=button('Upgrade town · 2 lumber + 2 cast iron · 2 turns','civilian',{job:'upgradeTown',tile:t.id});}
     catch(e){html+=`<p>${esc(e.message)}</p>`;}
    }
+   if(u.type==='engineer'&&t.owner===state.player&&p.town===t.id){
+    try{const build=fortConstruction(n,p.fort??0);html+=button(`Fort level ${build.level} · ${Object.entries(build.goods).map(([g,q])=>q+' '+nameOf(g)).join(' + ')}`,'civilian',{job:'fort',tile:t.id},u.tile!==t.id);}
+    catch(e){html+=`<p>${esc(e.message)}</p>`;}
+   }
    if(u.type==='engineer'&&canBuildForeignInfrastructure(state,state.player,t)){
     const adjacent=neighbourIds(state.tiles.find(q=>q.id===u.tile)).includes(t.id);
     const roadCost=Object.entries(CONSTRUCTION[19]?.goods??{}).map(([g,q])=>q+' '+nameOf(g).toLowerCase()).join(' + ');
     html+=button(`Build road · ${roadCost?roadCost+' · ':''}${transportConstructionTurns(t)} turn${transportConstructionTurns(t)===1?'':'s'}`,'civilian',{job:'road',tile:t.id},!adjacent||!!transportLink(state,state.tiles.find(q=>q.id===u.tile),t))+button('Build port','civilian',{job:'port',tile:t.id},t.port||u.tile!==t.id||!canBuildPort(state,t));
     if(!adjacent)html+='<p class="order-hint">Roads extend from the engineer to a neighbouring tile. Select a tile next to the engineer, or deploy closer first.</p>';
    }
-   if(u.type==='engineer'&&t.owner===state.player&&p.town===t.id){
-    try{const build=fortConstruction(n,p.fort??0);html+=button(`Fort level ${build.level} · ${Object.entries(build.goods).map(([g,q])=>q+' '+nameOf(g)).join(' + ')}`,'civilian',{job:'fort',tile:t.id},u.tile!==t.id);}
-    catch(e){html+=`<p>${esc(e.message)}</p>`;}
-   }
    if(u.type==='railBuilder'&&canBuildForeignInfrastructure(state,state.player,t))html+=button('Build rail · 3 lumber + 3 steel','civilian',{job:'rail',tile:t.id},transportLink(state,state.tiles.find(q=>q.id===u.tile),t)!=='road');
    if(u.type==='spy')html+=button(t.owner===state.player?'Counterespionage':'Spy on province','civilian',{job:'spy',tile:t.id});
    html+='</div>';
   }
-  html+='<details class="tile-details"><summary>Tile details & supply</summary>'+tileDetails+'</details>';
+  html+=housekeeping+'<details class="tile-details"><summary>Tile details & supply</summary>'+tileDetails+'</details>';
  }else html+='<div class="actions">'+button('Choose civilian','panel',{name:'civilians'})+button('Tile register','panel',{name:'tiles'})+'</div>';
  $('selection').innerHTML=html;
 }
@@ -561,9 +565,9 @@ document.addEventListener('click',e=>{if(pointerStartedOnMap&&e.detail>0){pointe
  case 'autoProduction':issue({type:'autoProduction',enabled:!nation().autoProduction});break;
  case 'battleMode':{const mode=battleMode()==='automatic'?'manual':'automatic';if(!setBattleMode(mode))toast('This setting could not be saved on this device.');else toast(mode==='automatic'?'Battles will be resolved automatically.':'You will command your battles.');renderPanel();break;}
  case 'deselectCivilian':civilian=null;renderSelection();break;
- case 'selectCivilian':armySelection=[];fleetSelection=[];armyPlanning=false;armyOrderSelected=false;fleetPlanning=false;civilian=a.id;wakeSelection();selected=state.civilians.find(c=>c.id===a.id).tile;map.focus(selected);closePanel();render();break;
- case 'civilian':issue({type:'civilian',unit:civilian,...a});break;
- case 'cancelCivilian':issue({type:'cancelCivilian',unit:a.id});break;
+ case 'selectCivilian':armySelection=[];fleetSelection=[];armyPlanning=false;armyOrderSelected=false;fleetPlanning=false;civilian=a.id;wakeSelection();selected=state.civilians.find(c=>c.id===a.id).tile;map.focus(selected);closePanel();render();requestAnimationFrame(revealSelection);break;
+ case 'civilian':issue({type:'civilian',unit:civilian,...a});requestAnimationFrame(revealSelection);break;
+ case 'cancelCivilian':issue({type:'cancelCivilian',unit:a.id});requestAnimationFrame(revealSelection);break;
  case 'focusTile':selected=a.id;map.select(selected);map.focus(selected);closePanel();render();break;
  case 'industryTab':industryTab=a.tab;renderPanel();break;
  case 'produce':issue({type:'production',recipe:a.recipe,quantity:a.value});break;

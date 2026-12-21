@@ -16,6 +16,7 @@ export function researchArt(t){
  if(/artillery|siege|fortification/.test(name))return militaryPortrait('horseArtillery');
  if(/cavalry|horsemen|hussar|carbine/.test(name))return goodsPortrait('horses');
  if(/infantry|regiment|rifle|bayonet|weapon|military|needle gun|nationalism/.test(name))return militaryPortrait('musketeer');
- const good=/sugar/.test(name)?'sugar':/tobacco|cigar/.test(name)?'cigars':/fur|trapping|hat production/.test(name)?'hats':/cotton|weaving|spinning/.test(name)?'fabric':/sheep/.test(name)?'wool':/cattle|husbandry/.test(name)?'meat':/crop|seed|plow|enclosure|food/.test(name)?'grain':/coal/.test(name)?'coal':/iron|crucible|machinery/.test(name)?'castIron':/copper|tin|mining|mine|extraction|timbering/.test(name)?'iron':/saw|road/.test(name)?'lumber':/apprentice/.test(name)?'apprentice':/journeym/.test(name)?'journeyman':/artisan/.test(name)?'master':'paper';
+ // Paddy, 21 December 2026: Printing Press showed iron ore because "printing" contains "tin".
+ const good=/print/.test(name)?'paper':/sugar/.test(name)?'sugar':/tobacco|cigar/.test(name)?'cigars':/fur|trapping|hat production/.test(name)?'hats':/cotton|weaving|spinning/.test(name)?'fabric':/sheep/.test(name)?'wool':/cattle|husbandry/.test(name)?'meat':/crop|seed|plow|enclosure|food/.test(name)?'grain':/coal/.test(name)?'coal':/iron|crucible|machinery/.test(name)?'castIron':/copper|\btin\b|mining|mine|extraction|timbering/.test(name)?'iron':/saw|road/.test(name)?'lumber':/apprentice/.test(name)?'apprentice':/journeym/.test(name)?'journeyman':/artisan/.test(name)?'master':'paper';
  return goodsPortrait(good);
 }
