@@ -205,7 +205,20 @@ export function clearlyLost(b,side){
  return theirs>0&&!canHurtEnemy(b,side);
 }
 function placedGenerals(b,side){return b.units.filter(u=>u.side===side&&u.type==='general'&&u.tile!==null&&u.state===0);}
-function deployValue(u){const d=regimentStats(u);return u.type==='general'?1000+u.medals:(d.firepower+d.melee+d.defence)*u.hp/100;}
+// Firepower counts by range, so guns are not left in reserve behind pikemen (21 Dec 2026).
+function deployValue(u){const d=regimentStats(u);return u.type==='general'?1000+u.medals:(d.firepower*Math.max(1,regimentRange(u))+d.melee+d.defence)*u.hp/100;}
+// Paddy, 21 December 2026: "At the start of battles we need an auto deploy button
+// that doesnt auto do the whole fight." Places the reserves the computer would
+// place for this side and stops before Ready, so the player can adjust and fight.
+export function autoDeployActions(b,nation){
+ const actions=[];let state=b;
+ for(let guard=0;guard<200;guard++){
+  const action=state.phase==='deployment'?chooseBattleAction(state,nation):null;
+  if(action?.type!=='deploy')break;
+  actions.push(action);state=battleCommand(state,nation,action);
+ }
+ return {actions,state};
+}
 export function stepBattleAI(b,nation){
  const action=chooseBattleAction(b,nation);
  return action?battleCommand(b,nation,action):b;

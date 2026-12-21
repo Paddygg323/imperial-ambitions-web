@@ -52,3 +52,8 @@ dialog.shortfall-notice button{min-height:40px;min-width:88px;background:#f1e2bb
 #panelBody .army-picker .regiment-chip[aria-pressed=true]{border-color:#466d64;background:#c3d0ad66;box-shadow:inset 0 0 0 2px #466d64}
 @media (max-width:520px){#panelBody .army-picker{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}#panelBody .army-picker .regiment-chip .military-portrait{width:42px;height:42px}}
 #panelBody .army-ordered-note{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px;font:13px/1.4 system-ui,sans-serif}
+
+/* Battle danger squares: where an enemy regiment could attack next turn (Paddy, 21 Dec 2026). */
+.battle-view .battle-board .battle-tile.danger .battle-cell{fill:#c42d2440;stroke:#e2584c9e;stroke-width:1.2}
+.battle-view .battle-board .battle-tile.danger.reachable .battle-cell{fill:#c42d2452;stroke:#d2e7d0;stroke-width:1.4}
+.battle-view .battle-board .battle-tile.danger.selected .battle-cell{stroke:#fff0bc;stroke-width:2.4}

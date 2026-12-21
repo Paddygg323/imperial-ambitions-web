@@ -161,6 +161,35 @@ export function inStrikingRange(b,u,target){
  if(distance===1&&!wall)return true;
  return regimentStats(u).firepower>0&&distance<=regimentRange(u)&&fortAllowsShot(b,u.tile,target.tile,{artillery:ARMY[u.type].category>=8});
 }
+// Paddy, 21 December 2026: "In battles we need to see dangerous squares where you can
+// be attacked as red." Tiles an enemy regiment could strike on its next turn: it moves
+// with its full allowance over the current board (your regiments block its path), then
+// fights at close quarters with no intact wall between, or fires within range and line
+// of fire. Heavy guns and emplaced guns fire only from where they stand, and a regiment
+// with one of yours beside it cannot fire beyond close quarters.
+export function dangerTiles(b,side){
+ const danger=new Set(),engaged=new Set(),inField=t=>t>=b.width&&t%b.width<b.activeWidth;
+ for(const u of b.units)if(u.side===side&&u.tile!==null&&u.state===0)for(const t of tacticalNeighbours(u.tile,b.width,b.height))if(t>=0)engaged.add(t);
+ // One short breadth-first search per firing position, stopping at the weapon's range.
+ const within=(p,range)=>{const found=new Map([[p,0]]),queue=[p];
+  for(let i=0;i<queue.length;i++){const d=found.get(queue[i]);if(d>=range)continue;
+   for(const t of tacticalNeighbours(queue[i],b.width,b.height))if(t>=0&&!found.has(t)){found.set(t,d+1);queue.push(t);}}
+  found.delete(p);return found;};
+ for(const u of b.units){
+  if(u.side===side||u.tile===null||u.state!==0)continue;
+  const artillery=ARMY[u.type].category>=8,firearm=regimentStats(u).firepower>0,range=firearm?regimentRange(u):1;
+  const from=u.emplaced||ARMY[u.type].category===9?[u.tile]:[...tacticalMovementPaths(b,{...u,moveLeft:tacticalMoveAllowance(u)}).paths.keys()];
+  for(const p of from){
+   const fires=firearm&&!engaged.has(p);
+   for(const [t,distance] of within(p,fires?range:1)){
+    if(danger.has(t)||!inField(t))continue;
+    if(distance===1){const crossing=fortCrossing(b,p,t);if(!(crossing&&intactWall(b,crossing))){danger.add(t);continue;}}
+    if(fires&&fortAllowsShot(b,p,t,{artillery}))danger.add(t);
+   }
+  }
+ }
+ return danger;
+}
 function canShoot(b,u,target){return regimentStats(u).firepower>0&&canTargetRegiment(b,u,target);}
 // Shared by touch targeting and command validation; never offer an order
 // which would be rejected for range, occupancy, movement or engagement.
