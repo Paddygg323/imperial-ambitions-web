@@ -1,7 +1,8 @@
-// Paddy, 21 December 2026: "Give one general every 12 troops recruited". The original
-// manual says only "Generals are automatically awarded to you as regiment and army size
-// increases"; its thresholds are not recovered, so this is the owner's rule.
-export const REGIMENTS_PER_GENERAL=12;
+// One general for every 10 regiments recruited. This is the original's ArmySize reward
+// (TNewsMgr::InitRandomOrRewardTable type 16, threshold 10, step 10; TCity::Produce
+// 0x4d995c counts each regiment). Paddy first asked for 12 on 21 December 2026, before
+// it was read from the original, then asked for 10 the same day.
+export const REGIMENTS_PER_GENERAL=10;
 const isRegiment=u=>u.type!=='general';
 // Count one recruited regiment. Saves from before this rule start counting from the
 // regiments the nation has now, so long-running campaigns are not left without generals.

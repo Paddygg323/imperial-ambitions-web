@@ -37,8 +37,8 @@ const byLevel=level=>LEVELS[level];
 export const ROWS=Object.freeze([
  {id:'citySite',setting:15,group:'gameplay',label:'Select Your Own City Site',choices:choices(['select','Select',1],['automatic','Automatic',0]),preset:atLeastNormal('select','automatic'),available:false,
   help:'Choose your capital site yourself or let the game place it. Not in this version: every campaign starts on the historical map with its capitals already placed.'},
- {id:'randomEvents',setting:42,group:'gameplay',label:'Random Events',choices:choices(['off','Off'],['on','On']),preset:null,fallback:'on',available:false,
-  help:'Random gameplay events each turn. Not in this version: the game has no random-event system yet.'},
+ {id:'randomEvents',setting:42,group:'gameplay',label:'Random Events',choices:choices(['off','Off'],['on','On']),preset:null,fallback:'on',available:true,who:'all',
+  help:'Random events, good and bad, reported in the news: each turn a royal wedding, a diplomatic insult, rats in the grain store, a transport disaster, an earthquake in the mines, immigration or a plague among new recruits may each strike a random Great Power (2% each). Off stops these seven. Rewards for conquests, shipbuilding, raids, caught spies and minors joining an empire are not random events and stay on, as in the original.'},
  {id:'foodEconomy',setting:16,group:'economy',label:'Food Economy',choices:choices(['simple','Simple'],['complex','Complex']),preset:atLeastNormal('complex','simple'),factors:F.food,available:true,who:'human',
   help:'Simple: your workers accept any grain, fish or meat. Complex: they need grain and also meat or fish. A worker given the wrong kind of food stays alive but cannot work; a worker given no food at all can starve. This does not add food, roads or transport. Applies to your nation only, as in the original.'},
  {id:'luxuryEconomy',setting:17,group:'economy',label:'Luxury Economy',choices:choices(['simple','Simple'],['complex','Complex']),preset:atLeastNormal('complex','simple'),factors:F.luxury,available:true,who:'human',

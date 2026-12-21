@@ -369,6 +369,7 @@ function researchWarning(){
  return `<section class="research-alert" role="status"><b>${a.idle?'Researchers are idle':a.unfunded?'Research projects have no funding':'Research budget is short'}</b>${a.idle?`<p>${a.idle} of ${researchSlots(n)} project slots ${a.idle===1?'is':'are'} empty. Choose your next research.</p>`:''}${a.unfunded?`<p>${a.unfunded} active ${a.unfunded===1?'project has':'projects have'} $0 funding.</p>`:''}${short?`<p>Planned research exceeds available treasury and credit by $${short.toLocaleString()}.</p>`:''}${button('Open research','panel',{name:'research'})}</section>`;
 }
 function reportHtml(r){
+ if(r.kind==='randomEvent'&&r.title)return `<p><b>${esc(r.title)}</b><br>${esc(r.text)}</p>`;
  if(r.text)return `<p>${esc(reportText(state,r.text))}</p>`;
  if(r.kind==='production')return `<p>${nameOf(r.recipe)}: ${r.made} of ${r.requested} planned produced (${r.labour} labour).</p>`;
  if(r.kind==='food')return `<p>${r.starved} starved · ${r.sick} workers unfit · ${r.population} mouths to feed.</p>`;

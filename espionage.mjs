@@ -1,6 +1,7 @@
 import {spyDanger,spyDetected} from './spy-native.mjs';
 import {atWar} from './diplomacy.mjs';
 import {tradeRelation} from './trade-relations.mjs';
+import {rewardCaughtSpy} from './random-events.mjs';
 export function spyInCountry(s,id,target){
  return s.civilians.some(u=>u.owner===id&&u.type==='spy'&&s.tiles.some(t=>t.id===u.spyAssignment&&t.owner===target));
 }
@@ -12,8 +13,8 @@ export function scoutedGarrison(s,id,province){
  if(!p||p.owner!==id&&!spyInProvince(s,id,province))return null;
  return s.armies.filter(u=>u.owner===p.owner&&u.province===province&&u.hp>0).map(u=>({type:u.type,hp:u.hp,experience:u.experience}));
 }
-// Ordinary native detection branch. Random-event spy conversion is not yet
-// implemented. Rebuild RNG sequencing is not original campaign seed parity.
+// Ordinary native detection branch, then the original's spy-turning reward
+// (random-events.mjs). Rebuild RNG sequencing is not original campaign seed parity.
 export function resolveSpies(s,roll){
  const groups=new Map();
  for(const u of s.civilians.filter(u=>u.type==='spy'&&u.order?.job==='spy')){
@@ -32,5 +33,6 @@ export function resolveSpies(s,roll){
   }
   s.reports.push({nation:owner,kind:'spy',text:'A spy was lost in '+(s.provinces.find(p=>p.id===province)?.name??province)+'.'});
   if(s.nations[host])s.reports.push({nation:host,kind:'spy',text:'An enemy spy was caught in '+s.provinces.find(p=>p.id===province).name+'.'});
+  rewardCaughtSpy(s,host,owner,victim.tile);
  }
 }

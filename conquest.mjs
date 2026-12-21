@@ -2,6 +2,7 @@ import {transferTransportRoots} from './transport-network-state.mjs';
 import {recordConquestWarSupport} from './conquest-war-support.mjs';
 import {atWar} from './diplomacy.mjs';
 import {recordNewWorldEnvy} from './new-world-envy.mjs';
+import {rewardConquest} from './random-events.mjs';
 import {nativeCapitalPrize,captureTechnology,seizeTreasury,seizeGoods,seizeMinorTreasury} from './conquest-spoils.mjs';
 
 // Manual Terrain Map / Civilian Units p32: civilians cannot defend themselves
@@ -48,6 +49,8 @@ export function conquerProvince(s,province,attacker){
    text:`${defender} has been eliminated after losing its capital. Its remaining ${abandoned.length} provinces are in anarchy.`});
   if(!s.humanPlayers&&s.player===defender)s.outcome={status:'defeat',reason:'capitalLost',nation:defender,attacker,province,turn:s.turn};
  }
+ // Original reward events for a province gained and a capital taken (random-events.mjs).
+ rewardConquest(s,attacker,defender,capitalLost);
  return {province,attacker,defender,civilianLosses:losses.map(u=>u.id),prize,capturedTech,seizedCash,seizedGoods};
 }
 

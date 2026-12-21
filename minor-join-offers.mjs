@@ -3,6 +3,7 @@ import {countryIndex,tradeRelation} from './trade-relations.mjs';
 import {minorJoinAccepted} from './minor-join-acceptance.mjs';
 import {transferTransportRoots} from './transport-network-state.mjs';
 import {clearWarDeclaration} from './war-history.mjs';
+import {rewardMinorJoin} from './random-events.mjs';
 
 // Manual Diplomacy: embassy required; overture free; recipient decides on issue.
 // This implements independent Old World minors. Tribal colonies and protection
@@ -52,6 +53,8 @@ export function issueMinorJoins(s){
   if(accepted&&!needsProtection){
    const provinces=annexMinor(s,nation,target);
    for(const recipient of Object.keys(s.nations))reports.push({nation:recipient,kind:'diplomacy',target,joinedBy:nation,provinces,text:`${target} joined ${nation}. Its provinces and military forces are now controlled by ${nation}.`});
+   // The original's NewColony news: two trading ships from the new member (random-events.mjs).
+   reports.push(...rewardMinorJoin(s,nation,target));
   }else reports.push({nation,kind:'diplomacy',target,accepted:false,text:needsProtection?'Joining during a third-party war requires protection negotiations, which are not implemented yet.':`${target} declined the invitation to join your empire.`});
  }
  s.minorJoinOffers=[];return reports;
