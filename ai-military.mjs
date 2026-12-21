@@ -8,6 +8,7 @@ import {campaignObjective,campaignStrength,capitalThreatened,oldWorldWar} from '
 import {planArmyUpgrades} from './ai-army-upgrades.mjs';
 import {aiPolicy} from './ai-policy.mjs';
 import {defenceNeeds,attackLine,attackMargin} from './ai-front.mjs';
+import {regimentMedals} from './army-experience.mjs';
 // Rebuild strategic policy, not a recovered copy of the original AI. It uses
 // only its own forces, public borders and the same validated player commands.
 import {ARMY,WORKERS,unitAvailable} from './rules.mjs';
@@ -81,7 +82,7 @@ export function planMilitary(original,id,apply){
  // A siege gun held in a two-unit garrison needs a replacement before moving.
  // Reserve a third place there; use a staging infantry slot the gun will fill.
  const relief=new Set();
- const present=province=>s.armies.filter(u=>u.owner===id&&u.hp>0&&u.province===province&&(!u.order||['done','defend'].includes(u.order.job)));
+ const present=province=>s.armies.filter(u=>u.owner===id&&u.hp>0&&u.type!=='general'&&u.province===province&&(!u.order||['done','defend'].includes(u.order.job)));
  if(staging&&requiredGuns){
   let missing=Math.max(0,requiredGuns-s.armies.filter(u=>u.owner===id&&u.hp>0&&siege.accepts(u)&&(u.order?.job==='deploy'?u.order.province:u.province)===staging).length);
   for(const p of owned)if(missing&&p.id!==staging&&present(p.id).length<=stationGuard(p.id)&&present(p.id).some(u=>u.hp>=75&&!u.order&&siege.accepts(u))){relief.add(p.id);missing--;}
@@ -91,7 +92,7 @@ export function planMilitary(original,id,apply){
  const targets=owned.filter(p=>p.id===capital||p.id===staging||stationGuard(p.id)>0||relief.has(p.id)).sort((a,b)=>Number(b.id===capital)-Number(a.id===capital)||priority(b)-priority(a)||a.id.localeCompare(b.id));
  const stagingSize=line+requiredGuns+stationGuard(staging);
  const desired=p=>p.id===staging?stagingSize-relief.size:stationGuard(p.id)+Number(relief.has(p.id));
- const stationed=province=>s.armies.filter(u=>u.owner===id&&u.hp>0&&u.order?.job!=='attack'&&(u.order?.job==='deploy'?u.order.province:u.province)===province);
+ const stationed=province=>s.armies.filter(u=>u.owner===id&&u.hp>0&&u.type!=='general'&&u.order?.job!=='attack'&&(u.order?.job==='deploy'?u.order.province:u.province)===province);
  const lineWanted=line+stationGuard(staging);
  // Bring guns to the staging province even when infantry already fills it.
  if(staging&&requiredGuns)for(const unit of s.armies.filter(u=>u.owner===id&&u.hp>=75&&!u.order&&siege.accepts(u)&&u.province!==staging)){
@@ -101,7 +102,7 @@ export function planMilitary(original,id,apply){
  // Redistribute surplus without stripping the capital or another hostile border.
  for(const target of targets){
   while(stationed(target.id).length<desired(target)){
-   const unit=s.armies.find(u=>u.owner===id&&u.hp>=75&&!u.order&&u.province!==target.id&&(!relief.has(target.id)||!artillery(ARMY[u.type]))&&s.provinces.some(p=>p.id===u.province&&militaryController(s,p)===id)&&stationed(u.province).length>(u.province===staging?stagingSize-Number(relief.has(target.id)):stationGuard(u.province)+Number(relief.has(u.province))));
+   const unit=s.armies.find(u=>u.owner===id&&u.hp>=75&&!u.order&&u.type!=='general'&&u.province!==target.id&&(!relief.has(target.id)||!artillery(ARMY[u.type]))&&s.provinces.some(p=>p.id===u.province&&militaryController(s,p)===id)&&stationed(u.province).length>(u.province===staging?stagingSize-Number(relief.has(target.id)):stationGuard(u.province)+Number(relief.has(u.province))));
    if(!unit||!act({type:'army',units:[unit.id],job:'deploy',province:target.id}))break;
   }
  }
@@ -116,11 +117,19 @@ export function planMilitary(original,id,apply){
    if(stationed(unit.province).length>stationGuard(unit.province)&&present(unit.province).length>stationGuard(unit.province))act({type:'army',units:[unit.id],job:'deploy',province:staging});
   }
  }
+ // Paddy, 21 December 2026: "Why does the computer keep generals in the capital? They are
+ // useful in war. Especially once they level up. They keep your troops fighting longer,
+ // have the rally power and let you attack with more units at once." The most decorated
+ // idle general joins the staging army and marches with its attack.
+ const idleGenerals=()=>s.armies.filter(u=>u.owner===id&&u.type==='general'&&u.hp>0&&!u.order).sort((a,b)=>regimentMedals(b)-regimentMedals(a)||a.id.localeCompare(b.id));
+ if(staging&&objective&&!s.armies.some(u=>u.owner===id&&u.type==='general'&&u.hp>0&&(u.order?.job==='deploy'?u.order.province:u.province)===staging&&u.order?.job!=='attack')){
+  const g=idleGenerals().find(u=>u.province!==staging);if(g)act({type:'army',units:[g.id],job:'deploy',province:staging});
+ }
  if(objective&&(objective.anarchy||tribal||atWar(s,id,militaryController(s,objective)))){
   let attackers=[];
   const attackNeeds=needs&&defenceNeeds(s,id,{ignore:objective.id}),attackGuard=province=>attackNeeds?attackNeeds.get(province)?.guard??0:stationGuard(province);
   for(const source of owned.filter(p=>remote?p.id===staging:adj[p.id]?.has(objective.id))){
-   const available=s.armies.filter(u=>u.owner===id&&u.province===source.id&&u.hp>=75&&!u.order);
+   const available=s.armies.filter(u=>u.owner===id&&u.province===source.id&&u.hp>=75&&!u.order&&u.type!=='general');
    available.sort((a,b)=>Number(artillery(ARMY[a.type]))-Number(artillery(ARMY[b.type])));
    // Guns beyond the siege's need stand guard first, so the line marches.
    const spare=available.filter(u=>siege.accepts(u)).slice(requiredGuns);
@@ -132,7 +141,11 @@ export function planMilitary(original,id,apply){
    attackers=[...guns,...rest].slice(0,line+requiredGuns+attackMargin(line));
   }
   if(remote)attackers=attackers.sort((a,b)=>(tribal&&!requiredGuns?1:-1)*(Number(artillery(ARMY[a.type]))-Number(artillery(ARMY[b.type])))).slice(0,invasionCapacity(s,id,objective.id));
-  if(attackers.length>=line+requiredGuns&&siegeReady(attackers,objective.fort??0,line))act({type:'army',units:attackers.map(u=>u.id),job:'attack',province:objective.id});
+  if(attackers.length>=line+requiredGuns&&siegeReady(attackers,objective.fort??0,line)){
+   const sources=new Set(attackers.map(u=>u.province)),general=idleGenerals().find(u=>sources.has(u.province));
+   if(general&&(!remote||attackers.length<invasionCapacity(s,id,objective.id)))attackers.push(general);
+   act({type:'army',units:attackers.map(u=>u.id),job:'attack',province:objective.id});
+  }
  }
  const gunDeficit=Math.max(0,requiredGuns-s.armies.filter(u=>u.owner===id&&u.hp>0&&siege.accepts(u)).length-s.construction.filter(c=>c.owner===id&&c.kind==='army'&&siege.accepts(c)).length);
  // An outgoing attack is still the existing army until combat settles. Do not
