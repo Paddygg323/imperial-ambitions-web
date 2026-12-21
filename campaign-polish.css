@@ -187,3 +187,7 @@ button>.royal-icon,button>.royal-icon *{pointer-events:none}
 /* Diplomacy decisions wear a parchment frame (royal.css) whose border cannot be recoloured, so the
    proposer's colour rings the parchment and runs down its left edge instead. */
 #panel[data-view="diplomacy"] #panelBody .card.nation-offer:has([data-action^="respond"]){outline:4px solid var(--offer-colour);outline-offset:0;box-shadow:-12px 0 0 var(--offer-colour),0 3px 8px #40210a55}
+/* Paddy, 21 December 2026: "The walls arent even facing the right way." The painted wall
+   runs up to the right with its face to the lower right, towards the defenders. Mirror it so
+   every section faces the attackers, who always deploy on the left. */
+.battle-view .battle-tile:is(.wall,.breach) .fort-paint {transform:scaleX(-1)}

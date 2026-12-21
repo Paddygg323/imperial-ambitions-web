@@ -152,6 +152,15 @@ export function canTargetRegiment(b,u,target){
  if(distance!==1&&b.units.some(e=>e.side!==u.side&&e.tile!==null&&e.state===0&&tacticalDistance(u.tile,e.tile,b.width,b.height)===1))return false;
  return fortAllowsShot(b,u.tile,target.tile,{artillery:ARMY[u.type].category>=8});
 }
+// Whether `u`, from where it stands, could damage `target`: next to it with no intact wall
+// between them, or a firearm within its range and line of fire. Unlike canTargetRegiment it
+// ignores whether `u` has already fired, so it also answers at the end of u's turn.
+export function inStrikingRange(b,u,target){
+ if(u.tile===null||target.tile===null)return false;
+ const distance=tacticalDistance(u.tile,target.tile,b.width,b.height),crossing=fortCrossing(b,u.tile,target.tile),wall=crossing&&intactWall(b,crossing);
+ if(distance===1&&!wall)return true;
+ return regimentStats(u).firepower>0&&distance<=regimentRange(u)&&fortAllowsShot(b,u.tile,target.tile,{artillery:ARMY[u.type].category>=8});
+}
 function canShoot(b,u,target){return regimentStats(u).firepower>0&&canTargetRegiment(b,u,target);}
 // Shared by touch targeting and command validation; never offer an order
 // which would be rejected for range, occupancy, movement or engagement.
@@ -192,11 +201,15 @@ function reservedFire(b,moverId,lastChance=false){
  // Target choice is rebuild AI policy, not claimed original AI parity.
  // Owner, 10 December 2026: reserved shots fire as soon as the enemy is in range
  // to damage any allied troop, not only the shooter, and before its attack lands.
- const threatens=t=>b.units.some(a=>a.side!==b.activeSide&&a.state===0&&a.tile!==null&&tacticalDistance(t.tile,a.tile,b.width,b.height)<=(t.moveLeft??0)+Math.max(1,regimentRange(t)));
+ // Paddy, 21 December 2026: "It should fire when an enemy enters the range they can do
+ // damage to an ally unit." A knight two hexes away with movement left, or an arquebusier
+ // beyond its own range, is not yet a threat: count only where the enemy stands now, and
+ // the unused shots at the end of its turn obey the same rule.
+ const threatens=t=>b.units.some(a=>a.side!==b.activeSide&&a.state===0&&a.tile!==null&&inStrikingRange(b,t,a));
  const shooters=b.units.filter(u=>u.side!==b.activeSide&&u.state===0&&u.tile!==null&&u.fireReady).map(u=>u.id);
  for(const id of shooters){
   const shooter=b.units.find(u=>u.id===id);
-  const targets=b.units.filter(t=>t.side===b.activeSide&&canShoot(b,shooter,t)&&(lastChance||t.id===moverId&&canAttackThisTurn(t)&&threatens(t)));
+  const targets=b.units.filter(t=>t.side===b.activeSide&&t.state===0&&canShoot(b,shooter,t)&&(lastChance||t.id===moverId&&canAttackThisTurn(t))&&threatens(t));
   targets.sort((a,c)=>a.hp-c.hp||a.id.localeCompare(c.id));
   if(targets.length){b=attackRegiment(b,id,targets[0].id);b.log.push({kind:'opportunity',unit:id,target:targets[0].id});checkOutcome(b);if(b.phase==='finished')break;}
  }

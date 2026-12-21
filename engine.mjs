@@ -61,6 +61,7 @@ import {NATIONS,GOODS,TECHS,RECIPES,WORKERS,CONSTRUCTION,DEVELOPMENT_COST,ARMY,S
 import {migrateHistoricalRivers,worldIndex,nearby,coast,neighbourIds,visible,prospected} from './world.mjs';
 import {emptyGoods,transport,labour,productionBudget,deliver,feed,population} from './economy.mjs';
 import {foodOutlook,foodWarningText} from './food-outlook.mjs';
+import {borderWarnings} from './border-warnings.mjs';
 import {productionPlan} from './production-plan.mjs';
 import {planEconomy} from './ai.mjs';
 import {fundingStep,projectGain} from './research.mjs';
@@ -480,6 +481,7 @@ export function finishTurnEconomy(state){
  s.construction=[];s.turn++;s.year+=s.year<1700?2:1;
  // Warn players in the news while there is still a turn to act (owner, 11 December 2026).
  for(const id of Object.keys(s.nations))if(s.nations[id].alive&&isHuman(s,id)){const text=foodWarningText(foodOutlook(s,id,{turns:2}));if(text)s.reports.push({nation:id,kind:'foodWarning',text});}
+ s.reports.push(...borderWarnings(s));
  return s;
 }
 

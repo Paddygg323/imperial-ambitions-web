@@ -250,7 +250,9 @@ export function createMap(canvas,getState,onSelect,{planningCivilian=()=>false,s
   // its owner's colour, a clue to its garrison (garrison-clue.mjs), never a roster.
   if(scale>=20){const adj=cachedAdjacency(s);for(const p of s.provinces){
    const tents=garrisonClue(s,s.player,p,adj);if(!tents)continue;const town=ix.get(p.town);if(!town)continue;
-   const c=screen(town),size=Math.min(12,scale*.2),x0=c.x-(scale>=26?Math.max(46,scale*.85):scale*.85),y=c.y+(scale>=26?Math.max(42,scale*.78):scale*.78)-6;if(x0<-60||x0>w+60||y<-60||y>h+60)continue;
+   // Paddy, 21 December 2026: "The tents need to be closer to the town the troops are in."
+   // They stand under the town, just above its name label (drawn at y+scale*.58-6).
+   const c=screen(town),size=Math.min(12,scale*.2),x0=c.x,y=c.y+scale*.58-6-size*.7;if(x0<-60||x0>w+60||y<-60||y>h+60)continue;
    const owner=militaryController(s,p),color=s.nations[owner]?.color??'#a89f86';
    for(let i=0;i<tents;i++)drawTent(ctx,x0+(i-(tents-1)/2)*size*1.25,y,size,color,null);
   }}
