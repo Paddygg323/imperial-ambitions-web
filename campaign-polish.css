@@ -191,3 +191,11 @@ button>.royal-icon,button>.royal-icon *{pointer-events:none}
    runs up to the right with its face to the lower right, towards the defenders. Mirror it so
    every section faces the attackers, who always deploy on the left. */
 .battle-view .battle-tile:is(.wall,.breach) .fort-paint {transform:scaleX(-1)}
+/* Paddy, 21 December 2026: wall sections laid along the fort line (battle-art.mjs battleFortWalls). */
+.battle-view .battle-fort-walls {position:absolute;inset:0;pointer-events:none}
+.battle-view .fort-wall-piece,.battle-view .fort-gatehouse {position:absolute;display:block;background:url('assets/landscape/fort-walls.png') no-repeat;filter:drop-shadow(2px 3px 2px #25301f66)}
+.battle-view .fort-wall-piece {background-size:300% 200%;transform-origin:50% 0}
+.battle-view .fort-wall-piece.damaged,.battle-view .fort-gatehouse.damaged {filter:sepia(.16) brightness(.87) drop-shadow(2px 3px 2px #25301f66)}
+.battle-view .fort-gatehouse {background-size:300% 238%;background-position:50% 41%}
+.battle-view .fort-wall-cap {background-size:300% 960%;background-position:0% 50%;transform:none}
+.battle-view .overview .fort-wall-piece,.battle-view .overview .fort-gatehouse {filter:none}
