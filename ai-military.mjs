@@ -37,7 +37,7 @@ function siegeRecruitChoices(s,id,plan,opts){
 export function standingArmyDeficit(s,id,p=aiPolicy(s,id)){
  if(!(p.armyPerTenTurns>0||p.armyShare>0))return 0;
  const target=Math.min(p.armyCap,STARTING_REGIMENTS+Math.max(Math.floor(p.armyPerTenTurns*(s.turn??0)/10),Math.floor(p.armyShare*s.nations[id].workers.length)));
- return Math.max(0,target-s.armies.filter(u=>u.owner===id&&u.hp>0).length-s.construction.filter(c=>c.owner===id&&c.kind==='army').length);
+ return Math.max(0,target-s.armies.filter(u=>u.owner===id&&u.hp>0&&u.type!=='general').length-s.construction.filter(c=>c.owner===id&&c.kind==='army').length);
 }
 export function garrisonReserve(s,id){
  if(isHuman(s,id))return {};

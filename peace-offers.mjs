@@ -4,7 +4,7 @@ import {campaignPeaceProposals} from './campaign-peace-seeking.mjs';
 import {queueIncomingPeace} from './incoming-peace.mjs';
 import {atWar,orderMinorPeace,issueMinorPeace} from './diplomacy.mjs';
 import {campaignPeaceDecision} from './campaign-peace-decision.mjs';
-import {resolveComputerPeaceOffer} from './peace-settlement.mjs';
+import {resolveComputerPeaceOffer,settleJointPeace} from './peace-settlement.mjs';
 
 export function orderPeace(s,nation,target,{cancel=false}={}){
  if(!s.nations[target])return orderMinorPeace(s,nation,target,{cancel});
@@ -37,10 +37,12 @@ export function issuePeaceOffers(s){
  const great=(s.peaceOffers??[]).filter(o=>s.nations[o.target]).sort((a,b)=>index(a.nation)-index(b.nation)||index(a.target)-index(b.target));
  s.peaceOffers=(s.peaceOffers??[]).filter(o=>!s.nations[o.target]);
  const reports=issueMinorPeace(s);
- for(const {nation,target} of great){
+ for(const [i,{nation,target}] of great.entries()){
+  // Offers still to come stay visible, so an ally answering one can be held (peace-settlement.mjs).
+  s.peaceOffers=great.slice(i+1);
   if(!s.nations[nation]?.alive||!s.nations[target]?.alive||!atWar(s,nation,target))continue;
   if(isHuman(s,target)){queueIncomingPeace(s,nation,target);continue;}
   const result=resolveComputerPeaceOffer(s,nation,target);Object.assign(s,result.state);reports.push(...result.reports);
  }
- s.peaceOffers=[];return reports;
+ s.peaceOffers=[];reports.push(...settleJointPeace(s));return reports;
 }

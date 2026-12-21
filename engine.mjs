@@ -62,6 +62,7 @@ import {migrateHistoricalRivers,worldIndex,nearby,coast,neighbourIds,visible,pro
 import {emptyGoods,transport,labour,productionBudget,deliver,feed,population} from './economy.mjs';
 import {foodOutlook,foodWarningText} from './food-outlook.mjs';
 import {borderWarnings} from './border-warnings.mjs';
+import {countRecruit,awardGenerals} from './generals.mjs';
 import {productionPlan} from './production-plan.mjs';
 import {planEconomy} from './ai.mjs';
 import {fundingStep,projectGain} from './research.mjs';
@@ -132,6 +133,7 @@ export function createGame({player='england',humanPlayers:humans=null,seed=1500,
   // Original InitialMilitia: capital only, defending, by Military Head Start.
   const startingArmy=greatPowerStartingArmy({difficulty:h?.militaryDifficulty??2,human:isHuman(s,id)});
   for(const type of startingArmy)s.armies.push({id:nextId(s,'a'),owner:id,type,province:home.province,hp:100,experience:0,defending:true,order:null});
+  n.recruited=0;n.generalsAwarded=0;
   // Original capital fleet grant4feb8c: three carracks, first two defending.
   for(let i=0;i<3;i++)s.ships.push({id:nextId(s,'s'),owner:id,type:'carrack',cargo:SHIPS.carrack.cargo,location:'home',hp:SHIPS.carrack.hull,order:null,sleep:i<2});
  }
@@ -464,10 +466,11 @@ export function finishTurnEconomy(state){
    if(build.consumptionCost)for(const [g,q] of Object.entries(build.consumptionCost))consumed[g]+=q;else consumptionComplete=false;
    if(build.kind==='worker')n.workers.push(worker(s,build.type));
    if(build.kind==='civilian')s.civilians.push({id:nextId(s,'c'),owner:id,type:build.type,tile:n.capital,order:null,sleep:false});
-   if(build.kind==='army')s.armies.push({id:nextId(s,'a'),owner:id,type:build.type,province:s.tiles.find(t=>t.id===n.capital).province,hp:100,experience:0,order:null});
+   if(build.kind==='army'){countRecruit(s,id);s.armies.push({id:nextId(s,'a'),owner:id,type:build.type,province:s.tiles.find(t=>t.id===n.capital).province,hp:100,experience:0,order:null});}
    if(build.kind==='ship')s.ships.push({id:nextId(s,'s'),owner:id,type:build.type,cargo:SHIPS[build.type].cargo,location:'home',hp:SHIPS[build.type].hull,order:null});
    report.push({kind:'construction',text:`${build.type} recruited at the capital`});
   }
+  if(s.provinces.some(p=>p.owner===id&&p.old))report.push(...awardGenerals(s,id,{nextId,capitalProvince:s.tiles.find(t=>t.id===n.capital).province}));
   completeCivilians(s,id,report);feed(s,id,report,consumed);
   if(consumptionComplete)n.lastConsumption=consumed;else delete n.lastConsumption;
   n.lastIncome={...emptyIncome(),...n.income};recordIncomeHistory(n);recordExportHistory(n);

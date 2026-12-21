@@ -65,6 +65,7 @@ import {setAiPolicyOverrides} from './ai-policy.mjs';
 import {ATTACK_COST} from './attack-cost.mjs';
 import {campaignHandicap} from './handicap.mjs';
 import {handicapRows,summaryText,ratingNote} from './handicap-view.mjs';
+import {peacePending} from './peace-settlement.mjs';
 const $=id=>document.getElementById(id), esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Local playtests only: per-power computer strategies kept in this browser.
 // Overrides stay in memory; they are never saved or sent to multiplayer.
@@ -77,6 +78,10 @@ const newMapSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
 // Paddy, 16 December 2026: "when I click my brisbane tent my units from elsewhere are
 // in the list". Choose regiments from a garrison lists that province only.
 let armyRosterProvince=null;
+// Paddy, 21 December 2026: "Choosing regiments out of many units it would be better if the
+// units were more compact and several to a row so I can see many at once." The roster
+// opens as a compact grid of chips; the detailed cards (upgrades, cancel) are one tap away.
+let armyRosterDetail=false;
 let state=createGame({transportModel:'ports',seed:newMapSeed()}),selected=null,civilian=null,fleetSelection=[],armySelection=[],currentPanel=null,industryTab='production',researchView='all',researchCategory='Show all',researchQuery='',researchLeaf='catalogue',messageTimer;
 const storage=campaignStorage(localStorage,window.AndroidGame),storedCampaign=readStoredCampaign(storage,SAVE,loadGame);
 if(storedCampaign.state)state=storedCampaign.state;
@@ -413,7 +418,13 @@ function renderPanel(){
   }
   for(const offer of state.incomingPeace??[]){
    const allies=(state.alliances??[]).filter(pair=>pair.includes(state.player)).map(pair=>pair.find(id=>id!==state.player)).filter(id=>state.nations[id]?.alive&&atWar(state,id,offer.proposer));
-   html+=`<div class="card nation-offer" style="${offerFrame(offer.proposer)}"><h3>Peace offer from ${esc(nameOf(offer.proposer))}</h3><p>Accepting ends this war and restores normal trade. Territory stays with its current owner.</p>${allies.length?`<p>Accepting also breaks your alliance with ${allies.map(id=>esc(nameOf(id))).join(', ')}.</p>`:''}${button('Accept peace','respondPeace',{proposer:offer.proposer,accept:true})}${button('Reject peace','respondPeace',{proposer:offer.proposer,accept:false})}</div>`;
+   // Paddy, 21 December 2026: an ally offered the same peace can keep the alliance by accepting too.
+   const alsoOffered=allies.filter(id=>peacePending(state,id,offer.proposer)),breaks=allies.filter(id=>!alsoOffered.includes(id));
+   const heldForUs=(state.jointPeace??[]).filter(h=>h.ally===state.player&&h.enemy===offer.proposer).map(h=>h.breaker);
+   const allianceNotes=(heldForUs.length?`<p><b>${heldForUs.map(id=>esc(nameOf(id))).join(', ')} already made peace with ${esc(nameOf(offer.proposer))}.</b> Accept and your alliance continues; reject and it ends.</p>`:'')
+    +(breaks.length?`<p>Accepting also breaks your alliance with ${breaks.map(id=>esc(nameOf(id))).join(', ')}.</p>`:'')
+    +(alsoOffered.length?`<p>${alsoOffered.map(id=>esc(nameOf(id))).join(', ')} ${alsoOffered.length===1?'has':'have'} also been offered peace by ${esc(nameOf(offer.proposer))}. If they accept too, your alliance continues; if they refuse, it ends.</p>`:'');
+   html+=`<div class="card nation-offer" style="${offerFrame(offer.proposer)}"><h3>Peace offer from ${esc(nameOf(offer.proposer))}</h3><p>Accepting ends this war and restores normal trade. Territory stays with its current owner.</p>${allianceNotes}${button('Accept peace','respondPeace',{proposer:offer.proposer,accept:true})}${button('Reject peace','respondPeace',{proposer:offer.proposer,accept:false})}</div>`;
   }
   html+=diplomacyScreen(state,{...diplomacyUI,compact:innerWidth<=700||innerHeight<=550,country:diplomacyCountry});
   html+=`<p class="diplomacy-score">Old World control: ${totals.counts[state.player]} / ${totals.required} provinces required to win.</p>`;
@@ -424,9 +435,22 @@ function renderPanel(){
   const units=state.armies.filter(u=>u.owner===state.player&&(!rosterName||u.province===armyRosterProvince));
   html=button('Choose destination on map','planArmy',{},!armySelection.length)+(rosterName?`<p><b>Regiments in ${esc(rosterName)}</b> ${button('Show all regiments','armyRosterAll')}</p>`:'')+'<p>Select individual regiments, then choose an owned province or colony. Redeployment across your empire needs no ships. Orders resolve when the turn ends. Stationary regiments recover 20 health per turn, up to 100; moving or attacking regiments do not.</p>';
   if(!units.length)html+='<p>No regiments. Recruit them in Industry → Construction → Armoury.</p>';
-  html+='<div class="army-roster">';
-  for(const u of units){const d=ARMY[u.type],p=state.provinces.find(p=>p.id===u.province),upgrade=armyUpgrade(n,u);html+=`<div class="card regiment-card">${militaryPortrait(u.type)}<div class="regiment-info">${button((armySelection.includes(u.id)?'✓ ':'')+nameOf(u.type),'selectRegiment',{id:u.id},false,armySelection.includes(u.id))}${medalBadge(regimentMedals(u))}<p>${esc(p?.name??u.province)} · Health ${u.hp}% · Experience ${u.experience??0}${nextMedalAt(u.experience)?' (next medal at '+nextMedalAt(u.experience)+')':''}</p><p>Fire ${d.firepower} · Melee ${d.melee} · Defence ${d.defence} · Range ${d.range} · Move ${d.move}</p><p>${u.order?esc(u.order.job==='upgradeTown'?'Town upgrade':u.order.job)+(u.order.province?' → '+esc(state.provinces.find(p=>p.id===u.order.province)?.name??u.order.province):''):u.defending?'Defending':'Available'}</p>${upgrade?button('Upgrade to '+nameOf(upgrade.type)+' ('+Object.entries(upgrade.goods).map(([g,q])=>q+' '+nameOf(g)).join(', ')+')','upgradeArmy',{unit:u.id}):''}${button('Show garrison','focusTile',{id:p.town})}${u.order?button('Cancel order','cancelArmy',{id:u.id}):''}</div></div>`;}
-  html+='</div>';
+  // Paddy, 21 December 2026: "Once I have ordered troops out of a garrison they should no
+  // longer appear in the list unless I cancel their order". The compact picker lists only
+  // regiments without orders; ordered ones are counted with a way to cancel or see them.
+  const free=units.filter(u=>!u.order),ordered=units.filter(u=>u.order),shown=armyRosterDetail?units:free;
+  if(units.length)html+=`<div class="army-roster-tools"><span>${shown.filter(u=>armySelection.includes(u.id)).length} of ${shown.length} selected</span>${button('Select all','selectRegiments',{ids:free.map(u=>u.id),on:true},!free.length||free.every(u=>armySelection.includes(u.id)))}${button('Clear','selectRegiments',{ids:units.map(u=>u.id),on:false},!units.some(u=>armySelection.includes(u.id)))}${button(armyRosterDetail?'Compact view':'Details','armyRosterDetail')}</div>`;
+  if(!armyRosterDetail&&ordered.length)html+=`<p class="army-ordered-note">${ordered.length} regiment${ordered.length===1?' has':'s have'} orders this turn and ${ordered.length===1?'is':'are'} hidden. ${button('Cancel their orders','cancelArmyAll',{ids:ordered.map(u=>u.id)})}</p>`;
+  if(!armyRosterDetail&&units.length&&!free.length)html+='<p>Every regiment here has orders.</p>';
+  if(!armyRosterDetail){
+   html+='<div class="army-picker">';
+   for(const u of free){const p=state.provinces.find(p=>p.id===u.province),on=armySelection.includes(u.id);
+    const status=u.order?(u.order.job==='attack'?'Attack':u.order.job==='deploy'?'Move':u.order.job):u.defending?'Defend':'';
+    html+=`<button class="regiment-chip${u.hp<100?' hurt':''}" data-action="selectRegiment" data-args="${esc(JSON.stringify({id:u.id}))}" aria-pressed="${on}" title="${esc(nameOf(u.type)+' · '+(p?.name??u.province)+' · Health '+u.hp+'% · Experience '+(u.experience??0))}">${militaryPortrait(u.type)}<span class="chip-name">${esc(nameOf(u.type))}</span>${medalBadge(regimentMedals(u))}<span class="chip-meta">${u.hp}%${rosterName?'':' · '+esc(p?.name??u.province)}${status?' · '+esc(status):''}</span></button>`;}
+   html+='</div>';
+  }else html+='<div class="army-roster">';
+  if(armyRosterDetail)for(const u of units){const d=ARMY[u.type],p=state.provinces.find(p=>p.id===u.province),upgrade=armyUpgrade(n,u);html+=`<div class="card regiment-card">${militaryPortrait(u.type)}<div class="regiment-info">${button((armySelection.includes(u.id)?'✓ ':'')+nameOf(u.type),'selectRegiment',{id:u.id},false,armySelection.includes(u.id))}${medalBadge(regimentMedals(u))}<p>${esc(p?.name??u.province)} · Health ${u.hp}% · Experience ${u.experience??0}${nextMedalAt(u.experience)?' (next medal at '+nextMedalAt(u.experience)+')':''}</p><p>Fire ${d.firepower} · Melee ${d.melee} · Defence ${d.defence} · Range ${d.range} · Move ${d.move}</p><p>${u.order?esc(u.order.job==='upgradeTown'?'Town upgrade':u.order.job)+(u.order.province?' → '+esc(state.provinces.find(p=>p.id===u.order.province)?.name??u.order.province):''):u.defending?'Defending':'Available'}</p>${upgrade?button('Upgrade to '+nameOf(upgrade.type)+' ('+Object.entries(upgrade.goods).map(([g,q])=>q+' '+nameOf(g)).join(', ')+')','upgradeArmy',{unit:u.id}):''}${button('Show garrison','focusTile',{id:p.town})}${u.order?button('Cancel order','cancelArmy',{id:u.id}):''}</div></div>`;}
+  if(armyRosterDetail)html+='</div>';
   if(units.some(u=>armySelection.includes(u.id)))html+=`<label>Destination <select id="armyDestination">${state.provinces.filter(p=>militaryController(state,p)===state.player).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label><div class="actions">${button('Redeploy selected','deployArmy')}${button('Defend','armyOrder',{job:'defend'})}${button('Wake','armyOrder',{job:'wake'})}</div>`;
   const choices=landAttackChoices(state,state.player,armySelection),eligible=choices.filter(c=>c.allowed);
   if(armySelection.length){
@@ -577,12 +601,15 @@ document.addEventListener('click',e=>{if(pointerStartedOnMap&&e.detail>0){pointe
  case 'selectShip':civilian=null;armySelection=[];armyPlanning=false;armyOrderSelected=false;fleetSelection=fleetSelection.includes(a.id)?fleetSelection.filter(id=>id!==a.id):[...fleetSelection,a.id];wakeSelection();renderSelection();renderPanel();break;
  case 'armyDetails':{const provinces=new Set(state.armies.filter(u=>armySelection.includes(u.id)).map(u=>u.province));openPanel('army',{rosterProvince:provinces.size===1?[...provinces][0]:null});break;}
  case 'armyRosterAll':armyRosterProvince=null;renderPanel();break;
+ case 'armyRosterDetail':armyRosterDetail=!armyRosterDetail;renderPanel();break;
+ case 'selectRegiments':{civilian=null;fleetSelection=[];fleetPlanning=false;const ids=new Set(a.ids);armySelection=a.on?[...new Set([...armySelection,...a.ids])]:armySelection.filter(id=>!ids.has(id));wakeSelection();renderSelection();renderPanel();break;}
  case 'deselectArmy':armyPlanning=false;armyOrderSelected=false;armySelection=[];renderSelection();map.draw();break;
  case 'planArmy':closePanel();civilian=null;fleetSelection=[];fleetPlanning=false;armyPlanning=true;armyOrderSelected=false;renderSelection();map.draw();break;
  case 'rescindArmyOrders':issue({type:'army',units:armySelection,job:'cancel'});armyOrderSelected=false;armyPlanning=true;renderSelection();map.draw();break;
  case 'selectRegiment':civilian=null;fleetSelection=[];fleetPlanning=false;armySelection=armySelection.includes(a.id)?armySelection.filter(id=>id!==a.id):[...armySelection,a.id];wakeSelection();renderSelection();renderPanel();break;
  case 'upgradeArmy':issue({type:'upgradeArmy',unit:a.unit});break;
  case 'cancelArmy':issue({type:'army',units:[a.id],job:'cancel'});break;
+ case 'cancelArmyAll':issue({type:'army',units:a.ids,job:'cancel'});break;
  case 'deployArmy':issue({type:'army',units:armySelection,job:'deploy',province:$('armyDestination').value});break;
  case 'respondWarCall':issue({type:'respondWarCall',...a});continueAfterDiplomacy();break;
  case 'offerAlliance':issue({type:'offerAlliance',...a});break;

@@ -5,6 +5,7 @@ import {goodsPortrait} from './industry-art.mjs';
 import {grantArt} from './grant-art.mjs';
 import {nameOf} from './rules.mjs';
 import {canOfferMinorJoin} from './minor-join-offers.mjs';
+import {proposerAlliesAtWar} from './peace-settlement.mjs';
 import {campaignFavouredPartner} from './campaign-external-resources.mjs';
 import {nationEmblem} from './heraldry.mjs';
 import {minorShades} from './minor-shades.mjs';
@@ -38,7 +39,8 @@ export function diplomaticChoice(s,target,ui){
  if(action==='peace'){
   if(!war)return {reason:'Already at peace.'};if(minor&&independentNewWorld(s,target))return {reason:'Peace offers to this tribe are not available.'};
   if(pending('peaceOffers'))return {reason:'Peace offer already pending. Rescind it below.'};
-  return {command:{type:'offerPeace',target},message:`Peace offer to ${countryName(s,target)} queued for turn end.`};
+  const leaving=s.nations[target]?proposerAlliesAtWar(s,id,target):[];
+  return {command:{type:'offerPeace',target},message:`Peace offer to ${countryName(s,target)} queued for turn end.${leaving.length?` If it is accepted, your alliance with ${leaving.map(a=>countryName(s,a)).join(' and ')} ends, because they are still at war with ${countryName(s,target)}.`:''}`};
  }
  if(war)return {reason:'Offer peace before making this overture.'};
  if(action==='alliance'){
