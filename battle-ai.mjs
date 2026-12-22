@@ -59,6 +59,8 @@ export function chooseBattleAction(b,nation){
  // away"; "The AI should retreat if its under half strength or if it cant kill any more
  // enemy units." Rebuild policy, not native AI: see clearlyLost.
  if(clearlyLost(b,side))return {type:'retreat'};
+ const stance=side===1?fortStance(b):null;
+ if(stance==='flee')return {type:'retreat'};
  // Manual p63: against an unreinforced fort, draw its shot with infantry
  // before moving light artillery into its firing zone. No combat-rule changes.
  // ai-temperaments revision 3: the diversion also applies when some defenders
@@ -89,6 +91,8 @@ export function chooseBattleAction(b,nation){
     const reply=terrainDamage({...target,hp:target.hp-loss.physicalLoss},u,{melee:true,generals:placedGenerals(b,side),attackerTerrain:terrain.defenderTerrain,defenderTerrain:terrain.attackerTerrain});
     score-=reply.physicalLoss*.8+reply.effectiveLoss*.4;
    }
+   // Paddy, 21 December 2026: "They should aim for ranged units if they can reach them".
+   if(isRanged(target))score+=RANGED_TARGET_BONUS;
    if(u.type==='general')score-=50;
    if(!best||score>best.score)best={score,action:{type:'attack',unit:u.id,target:target.id}};
   }
@@ -126,8 +130,22 @@ export function chooseBattleAction(b,nation){
   // siege guns while the line stands idle (ai-temperaments revision 3 traces).
   const sallied=closedFort&&!siegeGun&&!isGeneral&&u!==bait?enemies.filter(e=>!e.emplaced&&!fortCrossing(b,u.tile,e.tile)):null;
   if(sallied&&!sallied.length)continue;
-  const goals=isGeneral?placed.filter(t=>t.id!==u.id&&[0,1].includes(t.state)&&t.effective<t.hp):sallied??enemies;
+  // A holding garrison stays inside its walls: ranged regiments shoot from inside, the
+  // rest wait for an enemy who gets in.
+  const holding=stance==='hold',inside=t=>t%b.width>b.fortification.column,allowed=t=>!holding||inside(t);
+  const closeOnly=!isGeneral&&!(def.firepower>0&&regimentRange(u)>1);
+  const goals=isGeneral?placed.filter(t=>t.id!==u.id&&[0,1].includes(t.state)&&t.effective<t.hp):(sallied??enemies).filter(e=>!holding||!closeOnly||inside(e.tile));
   if(!goals.length)continue;
+  if(!isGeneral&&!siegeGun&&def.category!==9&&!(diversion&&def.category===8)){
+   // Only the squares this regiment can reach this turn are tried.
+   const rangedGoals=goals.filter(isRanged),reach=Math.max(1,def.firepower>0?regimentRange(u):1),near=rangedGoals.map(e=>({e,d:hexDistances(b,e.tile,reach)}));
+   const strikes=tile=>{const at={...u,tile,fireReady:true,done:false,movedThisTurn:false};return near.some(({e,d})=>d.has(tile)&&canTargetRegiment(b,at,e));};
+   if(rangedGoals.length&&!strikes(u.tile)){
+    let pick=null;
+    for(const [tile,path] of openFieldPaths(b,u.id))if(tile!==u.tile&&allowed(tile)&&(!pick||path.length<pick.steps||path.length===pick.steps&&tile<pick.tile)&&strikes(tile))pick={tile,steps:path.length};
+    if(pick)return {type:'move',unit:u.id,tile:pick.tile};
+   }
+  }
   const desired=isGeneral?1:def.firepower>0?regimentRange(u):1;
   const focus=siegeGun&&!diversion&&!emplacements.length?siegeBreachTile(b):null;
   const routes=!isGeneral?firingRoutes(b,u,siegeGun&&emplacements.length?emplacements:goals,focus):null;
@@ -143,6 +161,7 @@ export function chooseBattleAction(b,nation){
   };
   let destination=u.tile,score=rank(u.tile);
   for(const [tile,path] of openFieldPaths(b,u.id)){
+   if(!allowed(tile))continue;
    if(diversion&&bait&&def.category===8&&readyEmplacements.length&&path.some(t=>readyEmplacements.some(e=>distance(t,e.tile)<=regimentRange(e))))continue;
    const value=rank(tile);if(value<score){destination=tile;score=value;}
   }
@@ -153,6 +172,12 @@ export function chooseBattleAction(b,nation){
  if(best)return best.action;
  if(available.length)return {type:'done',unit:available[0].id};
  return {type:'endTurn'};
+}
+// Hex distances from one tile, out to a limit: one search instead of one per pair.
+function hexDistances(b,from,limit){
+ const d=new Map([[from,0]]),queue=[from];
+ for(let i=0;i<queue.length;i++){const n=d.get(queue[i]);if(n>=limit)continue;for(const t of tacticalNeighbours(queue[i],b.width,b.height))if(t>=0&&!d.has(t)){d.set(t,n+1);queue.push(t);}}
+ return d;
 }
 // Reverse breadth-first paths to a legal firing/melee position. Straight-line
 // distance alone gets infantry stuck against walls even when a breach exists.
@@ -203,6 +228,24 @@ export function clearlyLost(b,side){
  const mine=fightingPower(b,side),theirs=fightingPower(b,1-side);
  if(mine<theirs*HALF_STRENGTH)return true;
  return theirs>0&&!canHurtEnemy(b,side);
+}
+// Paddy, 21 December 2026: "They should aim for ranged units if they can reach them."
+const RANGED_TARGET_BONUS=50;
+function isRanged(u){return regimentStats(u).firepower>0&&regimentRange(u)>1;}
+const rangedForce=(b,side)=>b.units.filter(u=>u.side===side&&u.tile!==null&&u.state===0&&isRanged(u)).reduce((v,u)=>v+regimentStats(u).firepower*troopStrength(u).fighting/100,0);
+const totalForce=(b,side)=>fightingPower(b,side)+b.units.filter(u=>u.side===side&&u.emplaced&&u.tile!==null&&u.state===0).reduce((v,u)=>v+power(u)*troopStrength(u).fighting/100,0);
+// Paddy, 21 December 2026: "Defenders should ride out if they have less than 66% of the
+// ranged force than the enemy but have more overall force. If otherwise they should sit
+// in and defend. and units should run if the fort is destroyed and they cant win the
+// fight." A fort counts as destroyed once a wall section is breached and none of its
+// emplaced guns can still fire. Rebuild policy, not the original's battle AI.
+export const SALLY_RANGED_SHARE=.66;
+export function fortStance(b){
+ if(!b.fortification||b.phase!=='combat'||b.retreating?.[1])return null;
+ const mine=totalForce(b,1),theirs=totalForce(b,0);
+ const destroyed=b.fortification.segments.some(h=>h===0)&&!b.units.some(u=>u.side===1&&u.emplaced&&u.tile!==null&&u.state===0);
+ if(destroyed)return mine<theirs&&!b.units.some(u=>u.side===1&&u.tribal)?'flee':'field';
+ return rangedForce(b,1)<SALLY_RANGED_SHARE*rangedForce(b,0)&&mine>theirs?'sally':'hold';
 }
 function placedGenerals(b,side){return b.units.filter(u=>u.side===side&&u.type==='general'&&u.tile!==null&&u.state===0);}
 // Firepower counts by range, so guns are not left in reserve behind pikemen (21 Dec 2026).
