@@ -7,7 +7,8 @@ import {invasionCapacity} from './beachhead.mjs';
 import {campaignObjective,campaignStrength,capitalThreatened,oldWorldWar} from './ai-campaign.mjs';
 import {planArmyUpgrades} from './ai-army-upgrades.mjs';
 import {aiPolicy} from './ai-policy.mjs';
-import {defenceNeeds,attackLine,attackMargin,openTarget} from './ai-front.mjs';
+import {defenceNeeds,attackLine,attackMargin,capitalReachable,openTarget} from './ai-front.mjs';
+import {counterThreat,learnFromRaids,raidPosture,recordRaid,strongKeep,strongSize} from './ai-raid.mjs';
 import {regimentMedals} from './army-experience.mjs';
 // Rebuild strategic policy, not a recovered copy of the original AI. It uses
 // only its own forces, public borders and the same validated player commands.
@@ -44,7 +45,7 @@ export function garrisonReserve(s,id){
  if(isHuman(s,id))return {};
  const capital=s.tiles.find(t=>t.id===s.nations[id]?.capital)?.province;
  const count=s.armies.filter(u=>u.owner===id&&u.hp>0&&u.order?.job!=='attack'&&(u.order?.job==='deploy'?u.order.province:u.province)===capital).length+s.construction.filter(c=>c.owner===id&&c.kind==='army').length;
- const reserve=count<2&&(oldWorldWar(s,id)||capitalThreatened(s,id,capital,provinceAdjacency(s)))?{fabric:6,castIron:6,lumber:6}:{};
+ const reserve=count<2&&((oldWorldWar(s,id)&&capitalReachable(s,id))||capitalThreatened(s,id,capital,provinceAdjacency(s)))?{fabric:6,castIron:6,lumber:6}:{};
  const plan=siegePlan(s,id,objectiveFor(s,id)),needed=plan.count,guns=s.armies.filter(u=>u.owner===id&&u.hp>0&&plan.accepts(u)).length+s.construction.filter(c=>c.owner===id&&c.kind==='army'&&plan.accepts(c)).length;
  // A regiment needs fabric, cast iron or bronze and often horses: stock the next
  // standing-army regiment's goods so production and bids supply them.
@@ -60,11 +61,11 @@ export function garrisonReserve(s,id){
 export function planMilitary(original,id,apply){
  if(isHuman(original,id)||!original.nations[id]?.alive)return original;
  const p=aiPolicy(original,id);
- let s=planArmyUpgrades(original,id,apply);
+ let s=learnFromRaids(planArmyUpgrades(original,id,apply),id);
  const act=action=>{try{s=apply(s,id,action);return true;}catch{return false;}};
  const owned=s.provinces.filter(p=>militaryController(s,p)===id),adj=provinceAdjacency(s);
  const capital=s.tiles.find(t=>t.id===s.nations[id].capital)?.province;
- const defending=oldWorldWar(s,id),guardHome=defending||capitalThreatened(s,id,capital,adj);
+ const defending=oldWorldWar(s,id),guardHome=(defending&&capitalReachable(s,id))||capitalThreatened(s,id,capital,adj);
  // ai-temperaments revision 2 rebuild policy: a peaceful expedition may use
  // the whole starting army. Keep the wartime reserves and guard a threatened capital.
  // Paddy, 18 December 2026: "all troops should be used wisely to attack and defend".
@@ -128,6 +129,8 @@ export function planMilitary(original,id,apply){
  if(objective&&(objective.anarchy||tribal||atWar(s,id,militaryController(s,objective)))){
   let attackers=[];
   const open=!remote&&openTarget(s,id,objective,tribal),needed=open?1:line;
+  // An empty province may be bait: raid it, attack it in strength or wait (ai-raid.mjs).
+  const posture=open?raidPosture(s,id,objective):null,strong=posture==='strong';
   const attackNeeds=needs&&defenceNeeds(s,id,{ignore:objective.id}),attackGuard=province=>attackNeeds?attackNeeds.get(province)?.guard??0:stationGuard(province);
   for(const source of owned.filter(p=>remote?p.id===staging:adj[p.id]?.has(objective.id))){
    const available=s.armies.filter(u=>u.owner===id&&u.province===source.id&&u.hp>=75&&!u.order&&u.type!=='general');
@@ -140,18 +143,18 @@ export function planMilitary(original,id,apply){
    // retreat potentially losing one province should [not] paralyse them from attacking if
    // targets are weak." An empty province is worth the line it needs even when this
    // province is short of its guard; at least one regiment stays behind.
-   const guard=attackGuard(source.id),keep=open?Math.min(guard,Math.max(guard?1:0,available.length-line)):guard;
+   const guard=attackGuard(source.id),keep=strong?strongKeep(guard,available.length):open?Math.min(guard,Math.max(guard?1:0,available.length-line)):guard;
    attackers.push(...[...spare,...available.filter(u=>!spare.includes(u))].slice(keep));
   }
   if(!remote&&!tribal){
    const guns=attackers.filter(u=>siege.accepts(u)).slice(0,requiredGuns),rest=attackers.filter(u=>!guns.includes(u)).sort((a,b)=>Number(isCampaignLine(ARMY[b.type]))-Number(isCampaignLine(ARMY[a.type])));
-   attackers=[...guns,...rest].slice(0,line+requiredGuns+attackMargin(line));
+   attackers=[...guns,...rest].slice(0,(strong?strongSize(counterThreat(s,id,objective),line+attackMargin(line)):line+attackMargin(line))+requiredGuns);
   }
   if(remote)attackers=attackers.sort((a,b)=>(tribal&&!requiredGuns?1:-1)*(Number(artillery(ARMY[a.type]))-Number(artillery(ARMY[b.type])))).slice(0,invasionCapacity(s,id,objective.id));
-  if(attackers.length>=needed+requiredGuns&&siegeReady(attackers,objective.fort??0,needed)){
+  if(posture!=='wait'&&attackers.length>=needed+requiredGuns&&siegeReady(attackers,objective.fort??0,needed)){
    const sources=new Set(attackers.map(u=>u.province)),general=idleGenerals().find(u=>sources.has(u.province));
    if(general&&(!remote||attackers.length<invasionCapacity(s,id,objective.id)))attackers.push(general);
-   act({type:'army',units:attackers.map(u=>u.id),job:'attack',province:objective.id});
+   if(act({type:'army',units:attackers.map(u=>u.id),job:'attack',province:objective.id})&&open)s=recordRaid(s,id,objective.id,militaryController(s,objective));
   }
  }
  const gunDeficit=Math.max(0,requiredGuns-s.armies.filter(u=>u.owner===id&&u.hp>0&&siege.accepts(u)).length-s.construction.filter(c=>c.owner===id&&c.kind==='army'&&siege.accepts(c)).length);

@@ -4,6 +4,7 @@ import {atWar} from './diplomacy.mjs';
 import {RICHES} from './rules.mjs';
 import {cachedAdjacency,garrisonClue,TENT_ESTIMATE} from './garrison-clue.mjs';
 import {campaignLine} from './ai-siege.mjs';
+import {shipSea} from './navy.mjs';
 // Rebuild front policy (Paddy, 18 December 2026), not a recovered original AI. A
 // computer power judges enemy strength only by the tent clues a player sees
 // (garrison-clue.mjs): "When assessing weakenesses the AI should consider forts";
@@ -29,8 +30,8 @@ const threatTo=(s,id)=>q=>{const c=militaryController(s,q);return !!c&&c!==id&&!
 // Regiments each owned province should hold against what the tents beside it show.
 // The guard grows with the visible threat and with the province's importance, and a
 // fort stands in for one regiment per level. With no enemy tents beside it a province
-// needs no guard, except the capital, which keeps two in an Old World war (landings
-// come by sea).
+// needs no guard, except the capital, which keeps two in an Old World war while an
+// enemy can reach it (capitalReachable).
 // `ignore`: a province we are attacking this turn, whose own tents need no guard.
 export function defenceNeeds(s,id,{war=true,ignore=null}={}){
  const adj=cachedAdjacency(s),ix=index(s),hostile=threatTo(s,id),capital=capitalOf(s,id);
@@ -46,10 +47,22 @@ export function defenceNeeds(s,id,{war=true,ignore=null}={}){
   const importance=1+(p.id===capital?2:0)+(adj[capital]?.has(p.id)?.5:0)+.25*Math.min(4,gateway)+.25*Math.min(4,provinceWorth(s,id,p));
   const share=Math.min(1,.3+.2*importance);
   let guard=threat?Math.max(1,Math.min(threat,Math.ceil(threat*share))-(p.fort??0)):0;
-  if(war&&p.id===capital)guard=Math.max(guard,2);
+  if(war&&p.id===capital&&capitalReachable(s,id))guard=Math.max(guard,2);
   out.set(p.id,{threat,gateway,importance,guard,priority:importance*(threat+1)});
  }
  return out;
+}
+// Paddy, 24 December 2026: "Capital guard should only stay if the enemy can reach it".
+// An enemy reaches the capital by land from a province beside it, or by sea with a
+// loaded fleet in a sea zone on its coast (a landing needs a full turn's beachhead
+// there first, so a fleet further off gives a turn's warning).
+export function capitalReachable(s,id){
+ const capital=capitalOf(s,id);if(!capital)return false;
+ const adj=cachedAdjacency(s),ix=index(s),hostile=threatTo(s,id);
+ if([...(adj[capital]??[])].some(x=>{const q=ix.get(x);return q&&hostile(q);}))return true;
+ const coast=new Set(s.tiles.filter(t=>t.province===capital).map(t=>t.id));
+ const seas=new Set((s.seas?.zones??[]).filter(z=>z.coast.some(t=>coast.has(t))).map(z=>z.id));
+ return s.ships.some(ship=>ship.hp>0&&ship.cargo>0&&ship.owner!==id&&atWar(s,id,ship.owner)&&(ship.order?.job==='beachhead'&&ship.order.province===capital||seas.size&&seas.has(shipSea(s,ship))));
 }
 // How attractive an enemy province is for what it costs: its visible garrison and
 // fort against its worth, the enemy provinces it opens to us and its capital.
