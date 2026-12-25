@@ -15,7 +15,7 @@ import {transport} from './economy.mjs';
 import {fleetRoute} from './navy.mjs';
 import {seaKnowledge} from './sea-knowledge.mjs';
 import {armyStrength} from './ai-army-strength.mjs';
-import {attackScore} from './ai-front.mjs';
+import {attackLine,attackScore,openTarget} from './ai-front.mjs';
 export function oldWorldWar(s,id){
  return (s.wars??[]).some(pair=>pair.includes(id)&&pair.some(enemy=>enemy!==id&&(s.nations[enemy]?.alive||s.provinces.some(p=>p.old&&p.owner===enemy))));
 }
@@ -30,6 +30,7 @@ export function campaignObjective(s,id){
  const adj=provinceAdjacency(s),owned=s.provinces.filter(p=>militaryController(s,p)===id);
  const tileIndex=new Map(s.tiles.map(t=>[t.id,t])),revealed=new Set(n.revealed??[]),knownCoasts=new Set((s.seas?.zones??[]).flatMap(z=>z.coast.filter(tid=>revealed.has(tid)).map(tid=>tileIndex.get(tid)?.province)));
  const border=s.provinces.filter(p=>militaryController(s,p)!==id&&owned.some(q=>adj[q.id]?.has(p.id)));
+ const tribalCoastSet=()=>new Set((s.seas?.zones??[]).filter(z=>z.coast.some(tid=>revealed.has(tid))&&fleetRoute(s,id,'home',z.id)).flatMap(z=>z.coast.filter(tid=>revealed.has(tid)).map(tid=>tileIndex.get(tid)?.province)));
  const ranked=ps=>ps.sort((a,b)=>(a.fort??0)-(b.fort??0)||Number(b.capital)-Number(a.capital)||a.id.localeCompare(b.id));
  // In a war, a European land front comes first: Spain declared on Portugal for
  // Lisbon, then turned to an unfortified Portuguese colony beside its own and
@@ -46,13 +47,40 @@ export function campaignObjective(s,id){
  // key provinces. Among enemy border provinces the one whose tents and fort cost least
  // for its worth, the enemy land it opens and its capital comes first (ai-front.mjs).
  const scored=ps=>{const score=new Map(ps.map(p=>[p,attackScore(s,id,p)]));return ranked(ps).sort((a,b)=>score.get(b)-score.get(a));};
- const hostileColony=scored(border.filter(p=>!p.old&&eligible(p)&&atWar(s,id,militaryController(s,p))))[0];
- const breachable=p=>!(p.fort>0)||!hostileColony||siegeGunsReady(s,id,p);
- const hostileEurope=scored(border.filter(p=>p.old&&atWarWith(p)&&breachable(p)))[0];if(hostileEurope)return hostileEurope;
- const hostile=scored(border.filter(p=>eligible(p)&&atWar(s,id,militaryController(s,p))&&breachable(p)))[0];if(hostile)return hostile;
- if(hostileColony)return hostileColony;
- const coastalEurope=ranked(s.provinces.filter(p=>p.old&&atWarWith(p)&&knownCoasts.has(p.id)))[0];if(coastalEurope)return coastalEurope;
- const coastal=ranked(s.provinces.filter(p=>eligible(p)&&militaryController(s,p)!==id&&atWar(s,id,militaryController(s,p))&&knownCoasts.has(p.id)))[0];if(coastal)return coastal;
+ // Paddy, 24 December 2026: "this aiming at one province thing needs to go. The AI
+ // should be trying to take a province wherever it identifies a weakness. If France cant
+ // take Zeeland it should just attack somewhere else. there should be no getting stuck one
+ // one province unless that province is the only way in and then an ai might build up
+ // units to try to force a way in. The AI should also resort to sending boats if it cant
+ // get through on the ground border. And should consider sending a boat to the new
+ // world." So the objective (where reinforcements gather; planMilitary also strikes every
+ // other weak spot it can afford) is a province it can take now: unfortified or within
+ // its guns' reach, and no more line than its fit regiments. Land first, then enemy coasts
+ // by sea (Paddy: "Fall back to boats, including New World provinces captured by your
+ // enemy already"), then a breachable border province to gather against. Failing those, a martial power that can field the guns builds up against the
+ // best fortified border province; any other power (and a martial one with no guns to
+ // bring) takes its army to the New World tribes for some benefit from it, and only then
+ // gathers at a fort.
+ const fitRegiments=s.armies.filter(u=>u.owner===id&&u.hp>=75&&u.type!=='general').length;
+ const breachable=p=>!(p.fort>0)||siegeGunsReady(s,id,p);
+ const takeable=p=>{
+  if(!breachable(p))return false;
+  const tribal=!p.old&&!s.nations[militaryController(s,p)];
+  return fitRegiments>=(openTarget(s,id,p,tribal)?1:attackLine(s,id,p,tribal))+siegePlan(s,id,p).count;
+ };
+ const enemyBorder=border.filter(p=>eligible(p)&&atWar(s,id,militaryController(s,p)));
+ const land=scored(enemyBorder.filter(p=>p.old&&takeable(p)))[0]??scored(enemyBorder.filter(takeable))[0];if(land)return land;
+ const enemyCoasts=s.provinces.filter(p=>eligible(p)&&!border.includes(p)&&militaryController(s,p)!==id&&atWar(s,id,militaryController(s,p))&&knownCoasts.has(p.id));
+ const sea=scored(enemyCoasts.filter(p=>p.old&&takeable(p)))[0]??scored(enemyCoasts.filter(takeable))[0];if(sea)return sea;
+ // A border province it could breach but lacks the regiments for: gather there.
+ const gather=scored(enemyBorder.filter(p=>p.old&&breachable(p)))[0]??scored(enemyBorder.filter(breachable))[0];if(gather)return gather;
+ const fortified=scored(enemyBorder.filter(p=>p.old))[0]??scored(enemyBorder)[0];
+ if(fortified&&aiTemperament(s,id).military===1&&(!(fortified.fort>0)||siegePlan(s,id,fortified).count>0))return fortified;
+ if(fortified||enemyCoasts.length){
+  const tribes=weakestTribalCoast(s,id,tribalCoastSet());if(tribes)return tribes;
+ }
+ if(fortified)return fortified;
+ const coastal=scored(enemyCoasts.filter(p=>p.old))[0]??scored(enemyCoasts)[0];if(coastal)return coastal;
  // Do not start another war while an existing enemy still holds territory,
  // including an overseas front requiring a naval campaign.
  if((s.wars??[]).some(pair=>pair.includes(id)&&s.provinces.some(p=>militaryController(s,p)===pair.find(x=>x!==id))))return null;
@@ -98,7 +126,7 @@ export function campaignObjective(s,id){
  const regimentsNow=s.armies.filter(u=>u.owner===id&&u.hp>0);
  const ready=war!=='never'&&n.known.includes('45')&&n.workers.length>=6&&n.workers.length+regimentsNow.length>=campaignStrength(s,id,war)&&regimentsNow.some(u=>ARMY[u.type]?.category===8&&ARMY[u.type].era>=2);
  if(!oldWorldWar(s,id)&&knownCoasts.size){
-  const tribalCoasts=new Set((s.seas?.zones??[]).filter(z=>z.coast.some(tid=>revealed.has(tid))&&fleetRoute(s,id,'home',z.id)).flatMap(z=>z.coast.filter(tid=>revealed.has(tid)).map(tid=>tileIndex.get(tid)?.province)));
+  const tribalCoasts=tribalCoastSet();
   const supply=overseasSupplyObjective(s,id,tribalCoasts);if(supply)return supply;
   // A missing skilled-workforce crop comes first; then a ready power turns to Europe.
   if(ready){const target=europe();if(target)return target;}
@@ -161,4 +189,19 @@ export function planCampaignDeclaration(s,id,apply){
   if(holds<line+guns||!route)return s;
  }
  return apply(s,id,{type:'declareWar',target:militaryController(s,p)});
+}
+// Other enemy provinces on the same front it could attack this turn: beside one of its
+// own, at war, and either unfortified or within reach of the guns it holds. Paddy, 24
+// December 2026: "Maybe we also need a chance of a sudden switch of target province to
+// make it even more unpredictable" (ai-raid.mjs switchObjective).
+export function campaignAlternatives(s,id,objective){
+ if(!objective)return [];
+ const adj=provinceAdjacency(s),owned=s.provinces.filter(p=>militaryController(s,p)===id);
+ const {war}=aiPolicy(s,id);
+ return s.provinces.filter(p=>{
+  const owner=militaryController(s,p);
+  if(p.id===objective.id||!owner||owner===id||!!p.old!==!!objective.old||!atWar(s,id,owner))return false;
+  if(war==='never'&&(p.old||s.nations[owner]))return false;
+  return owned.some(q=>adj[q.id]?.has(p.id))&&(!(p.fort>0)||siegeGunsReady(s,id,p));
+ }).sort((a,b)=>a.id.localeCompare(b.id));
 }
