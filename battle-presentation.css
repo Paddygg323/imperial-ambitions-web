@@ -136,4 +136,6 @@
 .battle-view .wavering .battle-pennant{transform:rotate(48deg);transform-origin:8% 100%}
 .battle-view .overview .battle-cell{stroke:#253d3260;stroke-width:1}
 .battle-view .gate .wall-label{display:block;opacity:1;color:#fff1c7;background:#433b26dd;padding:1px 4px;border:1px solid #ba9e62;font-weight:bold}
+/* Overview shrinks the board but not the text: the gate plates would cover the wall and its defenders. */
+.battle-view .overview .gate .wall-label{display:none}
 .battle-view .battle-reaction-label{position:absolute;z-index:42;transform:translate(-50%,-50%);white-space:nowrap;padding:3px 7px;border:1px solid #b8995d;background:#17363eed;color:#fff0c8;font:13px Georgia;box-shadow:0 1px 3px #17272080;pointer-events:none}

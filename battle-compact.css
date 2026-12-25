@@ -30,7 +30,7 @@
  .battle-view .battle-manual-actions,.battle-view .battle-automation{display:flex;gap:3px;flex:1 1 auto}
  .battle-view .battle-automation[hidden]{display:none}
  .battle-view .battle-actions button{flex:1 1 auto}
- .battle-view .battle-hint{flex:1 0 100%;padding:0 4px;font-size:10px;color:#e8dcb6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .battle-view .battle-hint{flex:1 0 100%;padding:0 4px;font-size:10px;color:#e8dcb6;background:none;border-top:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .battle-view .battle-error{flex:1 0 100%;padding:0 4px;color:#ffb3a6}
  .battle-view .battle-detail strong{font-size:12px}
  .battle-view>header strong{font-size:14px}
@@ -41,4 +41,21 @@
  .battle-view .battle-condition .strength-legend span b{display:inline;float:none;margin-left:3px}
  .battle-view .battle-condition .strength-legend span{flex:none;max-width:none}
  .battle-view .battle-roster .military-portrait{width:28px;height:30px}
+}
+/* Phone held sideways (25 December 2026): the side cabinet is only ~320px tall.
+   Two-column 44px action buttons and a tall detail block squeezed the regiment
+   list to one row and pushed "Instant result" under the footer. Actions sit in
+   compact rows of three, as on the portrait bar. */
+@media(min-width:800px) and (max-height:550px){
+ .battle-view .battle-detail{min-height:0}
+ .battle-view .battle-detail .strength-title{display:none}
+ .battle-view .battle-actions{display:flex;flex-wrap:wrap;align-content:flex-start;gap:4px;padding:4px 6px}
+ .battle-view .battle-manual-actions,.battle-view .battle-automation:not([hidden]){display:flex;gap:4px;flex:1 1 100%}
+ .battle-view .battle-actions button{flex:1 1 0;min-width:0;min-height:36px;height:auto;padding:3px 5px;font-size:12px;line-height:1.15;margin:0}
+}
+/* Short screens: the result report took ~150px and pushed the regiment bar
+   under the footer, leaving slivers of it showing. Two compact columns. */
+@media(max-height:550px){
+ .battle-view .battle-result{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0 16px;padding:4px 12px;font-size:12px;line-height:16px;max-height:40vh;overflow:auto}
+ .battle-view .battle-result p{margin:1px 0;font-size:12px;line-height:16px}
 }

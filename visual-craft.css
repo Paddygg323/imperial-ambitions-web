@@ -60,7 +60,8 @@ button .royal-icon {flex-shrink:0}
 #panelBody h3 {font-size:20px;font-weight:600;color:#403423;margin:16px 0 12px}
 #panelBody small,#panelBody .muted {color:var(--craft-muted);font-size:12px;line-height:1.5}
 #panelBody button {min-height:44px;border:1px solid #9f8656;border-radius:2px;background:#efe0b8;box-shadow:inset 0 1px #fff6dd;color:#352e20;font:14px/1.25 Georgia,serif;padding:8px 12px}
-#panelBody button:hover:not(:disabled) {background:#f9edcd;border-color:#70562d}
+/* Phones keep :hover after a tap; never let it paint over a selected tab. */
+@media(hover:hover){#panelBody button:hover:not(:disabled):not([aria-pressed=true]):not(.selected) {background:#f9edcd;border-color:#70562d}}
 #panelBody button[aria-pressed=true],#panelBody button.selected {background:#173e50;color:#fff0cb;border-color:#98773a;box-shadow:inset 0 -3px #d1b16b}
 #panelBody input:not([type=range]),#panelBody select {background:#fff8e5;border:1px solid #a38d65;border-radius:2px;min-height:44px;font-size:14px;color:var(--craft-ink);padding:8px}
 #panelBody summary {min-height:44px;padding:10px 0;font:13px/1.5 Georgia;color:#574a30}

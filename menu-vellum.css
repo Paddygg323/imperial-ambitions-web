@@ -9,7 +9,7 @@
 #navigation{border-top:2px solid #a38a56;padding-inline:6px}
 #navigation:before,#navigation:after{display:none}
 #navigation button,#unitOrders button,.cabinet-tools button,#app>header #menu,#cabinetPortrait h2{background:#f1e2bb;color:var(--craft-ink);border:1px solid #9b8151;box-shadow:inset 0 1px #fff5dc}
-#navigation button:hover,#unitOrders button:hover:not(:disabled),.cabinet-tools button:hover,#app>header #menu:hover{background:#f8ecc9;border-color:#7d6638}
+@media(hover:hover){#navigation button:hover,#unitOrders button:hover:not(:disabled),.cabinet-tools button:hover,#app>header #menu:hover{background:#f8ecc9;border-color:#7d6638}}
 #navigation #endTurn{background:#d5b46f;color:#2f291e;border-color:#8f7239}
 #commandCabinet .unit-queue{background:transparent;color:var(--craft-ink);border-color:#a38a56}
 #app #navigation button .royal-icon,#app #unitOrders button:not(:disabled) .royal-icon,#app .cabinet-tools button .royal-icon{color:#5b4a2c}
@@ -57,3 +57,7 @@ dialog.shortfall-notice button{min-height:40px;min-width:88px;background:#f1e2bb
 .battle-view .battle-board .battle-tile.danger .battle-cell{fill:#c42d2440;stroke:#e2584c9e;stroke-width:1.2}
 .battle-view .battle-board .battle-tile.danger.reachable .battle-cell{fill:#c42d2452;stroke:#d2e7d0;stroke-width:1.4}
 .battle-view .battle-board .battle-tile.danger.selected .battle-cell{stroke:#fff0bc;stroke-width:2.4}
+/* Phone fit (25 December 2026): game-menu buttons need a gap when they wrap,
+   and the food table must fit a 375px screen without cutting its last column. */
+#panelBody[data-view=menu]>button{margin:0 6px 6px 0}
+@media(max-width:480px){.food-rations tbody th{white-space:normal}.food-rations th,.food-rations td{padding:2px 3px}.food-rations .commodity-portrait,.food-rations img{width:15px;height:15px;margin-right:1px}}

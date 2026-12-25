@@ -175,7 +175,10 @@ button>.royal-icon,button>.royal-icon *{pointer-events:none}
 @media(max-width:849px) and (orientation:portrait){
  #commandCabinet{grid-template-rows:auto auto auto;align-content:start;overflow:auto;max-height:34dvh;padding-bottom:10px}
  #cabinetPortrait{min-height:0}
- #selection{min-width:0;min-height:0}
+ /* royal.css gives #selection min-height:0, which let its grid row shrink below
+    its buttons; they then spilled under the navigation instead of scrolling. */
+ #selection{min-width:0;min-height:auto}
+ #unitQueue{padding-right:10px}
 }
 .battle-automation{display:flex;gap:8px;flex-basis:100%;grid-column:1/-1}
 .battle-view .battle-automation button{flex:1;min-width:0;min-height:44px;padding:7px 5px;font-size:13px}
